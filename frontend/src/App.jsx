@@ -1,16 +1,17 @@
 import {
-  BellRing,
-  CalendarDays,
   CheckCircle2,
   Info,
-  Mic,
+  Moon,
   PiggyBank,
   Sun,
+  Sunset,
   TrendingUp,
+  CalendarDays,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import BottomNav from "./components/BottomNav";
-import CategoryChartCard from "./components/CategoryChartCard";
+import CheckInView from "./components/CheckInView";
+import InsightsView from "./components/InsightsView";
 import ThemeToggle from "./components/ThemeToggle";
 import TranscriptCoachCard from "./components/TranscriptCoachCard";
 import TransactionsList from "./components/TransactionsList";
@@ -22,13 +23,29 @@ import {
   isFixedBillCategory,
   LANGUAGE_OPTIONS,
 } from "./utils/formatters";
+import { getGreeting, getIstDayPart, resolveUiLanguage } from "./utils/i18n";
+import { registerServiceWorker } from "./utils/pushClient";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("home");
+  const [activeTab, setActiveTab] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get("tab");
+    return tab === "insights" || tab === "checkin" ? tab : "home";
+  });
   const [expenses, setExpenses] = useState([]);
-  const [categoryTotals, setCategoryTotals] = useState({});
+  const [settings, setSettings] = useState({
+    dailyEnabled: true,
+    dailyTime: "21:00",
+    weeklyEnabled: true,
+    weeklyTime: "20:00",
+    dailyLimit: DAILY_EVERYDAY_LIMIT,
+    preferredLanguage: "unknown",
+    lastDetectedLanguage: null,
+    lastCheckinDate: null,
+    streak: 0,
+  });
   const [budget, setBudget] = useState({
     totalSpent: 0,
     monthlyBudget: 25000,
@@ -53,7 +70,6 @@ export default function App() {
       }
       const data = await res.json();
       setExpenses(data.expenses || []);
-      setCategoryTotals(data.categoryTotals || {});
       setBudget({
         totalSpent: data.totalSpent || 0,
         monthlyBudget: data.monthlyBudget || 25000,
@@ -70,9 +86,56 @@ export default function App() {
     }
   }, []);
 
+  const fetchSettings = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/settings`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.settings) {
+        setSettings(data.settings);
+        if (data.settings.preferredLanguage) {
+          setSelectedLanguage(data.settings.preferredLanguage);
+        }
+      }
+    } catch {
+      // keep defaults if settings endpoint is unavailable
+    }
+  }, []);
+
+  async function handleSelectLanguage(code) {
+    setSelectedLanguage(code);
+    setSettings((prev) => ({ ...prev, preferredLanguage: code }));
+    try {
+      const res = await fetch(`${API_BASE}/api/settings`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferredLanguage: code }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.settings) setSettings(data.settings);
+      }
+    } catch {
+      // UI language still switches immediately even if settings sync fails
+    }
+  }
+
   useEffect(() => {
     fetchExpenses();
-  }, [fetchExpenses]);
+    fetchSettings();
+    registerServiceWorker();
+  }, [fetchExpenses, fetchSettings]);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const onMessage = (event) => {
+      if (event.data?.type === "OPEN_CHECKIN") {
+        setActiveTab("checkin");
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang =
@@ -101,11 +164,13 @@ export default function App() {
 
       setLatestResult(data);
 
+      if (data.languageCode && data.languageCode !== "unknown") {
+        setSettings((prev) => ({ ...prev, lastDetectedLanguage: data.languageCode }));
+      }
       if (data.expense) {
         setExpenses((prev) => [data.expense, ...prev]);
       }
       if (data.budgetSummary) {
-        setCategoryTotals(data.budgetSummary.categoryTotals || {});
         setBudget({
           totalSpent: data.budgetSummary.totalSpent || 0,
           monthlyBudget: data.budgetSummary.monthlyBudget || 25000,
@@ -134,7 +199,6 @@ export default function App() {
       const data = await res.json();
       setExpenses(data.expenses || []);
       if (data.budgetSummary) {
-        setCategoryTotals(data.budgetSummary.categoryTotals || {});
         setBudget({
           totalSpent: data.budgetSummary.totalSpent || 0,
           monthlyBudget: data.budgetSummary.monthlyBudget || 25000,
@@ -148,6 +212,8 @@ export default function App() {
       setDeletingId(null);
     }
   }
+
+  const activeDailyLimit = Number(settings.dailyLimit) > 0 ? Number(settings.dailyLimit) : DAILY_EVERYDAY_LIMIT;
 
   const todayStats = useMemo(() => {
     const today = getLocalTodayIso();
@@ -164,13 +230,17 @@ export default function App() {
       }
     }
 
-    const savedToday = DAILY_EVERYDAY_LIMIT - everydaySpend;
+    const savedToday = activeDailyLimit - everydaySpend;
     return { everydaySpend, billsToday, savedToday };
-  }, [expenses]);
+  }, [expenses, activeDailyLimit]);
 
   const overBudget = budget.remainingBudget < 0;
   const currentMonthName = new Date().toLocaleDateString("en-IN", { month: "long" });
   const roundedPercent = Math.round(budget.percentUsed);
+  const resolvedUiLang = resolveUiLanguage(selectedLanguage, settings.lastDetectedLanguage);
+  const dayPart = getIstDayPart();
+  const headerGreeting = getGreeting(resolvedUiLang, undefined, dayPart);
+  const GreetingIcon = dayPart === "evening" ? Sunset : dayPart === "night" ? Moon : Sun;
 
   return (
     <div className="min-h-screen w-full overflow-x-clip bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface festive-canvas-bg">
@@ -202,11 +272,11 @@ export default function App() {
 
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pt-0.5 sm:pt-0">
                 <span className="inline-flex items-center gap-1 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-2 sm:px-3 py-1 text-[10.5px] sm:text-xs font-semibold text-light-primary dark:text-dark-primary shadow-xs whitespace-nowrap">
-                  <Sun
+                  <GreetingIcon
                     className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-light-india-green dark:text-dark-india-green shrink-0"
                     aria-hidden="true"
                   />
-                  <span>Shubhodayam</span>
+                  <span>{headerGreeting}</span>
                 </span>
                 <ThemeToggle />
               </div>
@@ -224,7 +294,7 @@ export default function App() {
                   <button
                     key={lang.code}
                     type="button"
-                    onClick={() => setSelectedLanguage(lang.code)}
+                    onClick={() => handleSelectLanguage(lang.code)}
                     aria-pressed={active}
                     className={`inline-flex items-center justify-center rounded-full px-3 py-1 text-xs font-semibold shrink-0 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
                       active
@@ -396,7 +466,7 @@ export default function App() {
                         {formatINR(todayStats.everydaySpend)}
                       </span>
                       <span className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">
-                        of {formatINR(DAILY_EVERYDAY_LIMIT)} limit
+                        of {formatINR(activeDailyLimit)} limit
                       </span>
                     </div>
 
@@ -461,56 +531,20 @@ export default function App() {
           )}
 
           {activeTab === "insights" && (
-            <div className="flex flex-col gap-4 w-full max-w-4xl mx-auto">
-              <div>
-                <h2 className="text-[22px] leading-7 font-bold text-light-on-surface dark:text-dark-on-surface">
-                  Spending Insights
-                </h2>
-                <p className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted mt-0.5">
-                  Daily, weekly, monthly &amp; yearly views arrive in Phase 3.
-                </p>
-              </div>
-              <CategoryChartCard
-                categoryTotals={categoryTotals}
-                totalSpent={budget.totalSpent}
-              />
-            </div>
+            <InsightsView
+              expenses={expenses}
+              onRecordClick={() => setActiveTab("home")}
+            />
           )}
 
           {activeTab === "checkin" && (
-            <div className="flex flex-col gap-4 w-full max-w-2xl mx-auto">
-              <div>
-                <h2 className="text-[22px] leading-7 font-bold text-light-on-surface dark:text-dark-on-surface">
-                  Check-in
-                </h2>
-                <p className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted mt-0.5">
-                  Daily 9 PM &amp; Sunday 8 PM Web Push reminders arrive in Phase 4.
-                </p>
-              </div>
-
-              <article className="w-full rounded-3xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-5 sm:p-8 shadow-xs flex flex-col items-center text-center gap-3">
-                <span className="w-12 h-12 rounded-full bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft flex items-center justify-center">
-                  <BellRing className="w-6 h-6" aria-hidden="true" />
-                </span>
-                <div className="flex flex-col gap-1 max-w-sm">
-                  <h3 className="text-base font-semibold text-light-on-surface-card dark:text-dark-on-surface-card">
-                    Evening &amp; Sunday check-ins coming next
-                  </h3>
-                  <p className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted leading-relaxed">
-                    Phase 4 will wire up notification permission, a service worker, server-scheduled
-                    Web Push reminders, and a test reminder button.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("home")}
-                  className="inline-flex items-center gap-2 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-5 py-2.5 text-sm font-semibold shadow-xs hover:opacity-95 transition-opacity cursor-pointer"
-                >
-                  <Mic className="w-4 h-4" aria-hidden="true" />
-                  <span>Back to Home</span>
-                </button>
-              </article>
-            </div>
+            <CheckInView
+              expenses={expenses}
+              settings={settings}
+              resolvedUiLang={resolvedUiLang}
+              onSettingsUpdate={setSettings}
+              onAddExpenseClick={() => setActiveTab("home")}
+            />
           )}
         </main>
 

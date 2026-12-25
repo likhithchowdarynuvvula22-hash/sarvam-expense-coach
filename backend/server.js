@@ -7,6 +7,7 @@ import cors from "cors";
 import express from "express";
 import multer from "multer";
 import { SarvamAIClient } from "sarvamai";
+import { computeCheckinSummary, createPushService } from "./pushService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -138,6 +139,11 @@ async function writeExpenses(expenses) {
   await ensureExpensesFile();
   await fs.writeFile(EXPENSES_FILE, `${JSON.stringify(expenses, null, 2)}\n`, "utf8");
 }
+
+const pushService = createPushService({
+  dataDir: DATA_DIR,
+  readExpenses,
+});
 
 function getTodayIsoDate() {
   return new Date().toISOString().slice(0, 10);
@@ -469,6 +475,11 @@ app.post("/api/expense/voice", upload.any(), async (req, res) => {
     await writeExpenses(updatedExpenses);
     const updatedBudgetSummary = computeBudgetSummary(updatedExpenses);
 
+    // Remember detected language on server so Auto-mode greetings & push reminders match
+    if (replyLang && replyLang !== "unknown") {
+      pushService.setLastDetectedLanguage(replyLang).catch(() => {});
+    }
+
     // 4) Generate short spoken confirmation via Bulbul v4 Flash (ONLY if voice is supported for replyLang)
     const ttsConfig = resolveTtsConfig(replyLang);
     const confirmationText =
@@ -528,6 +539,90 @@ app.post("/api/expense/voice", upload.any(), async (req, res) => {
   }
 });
 
+// Check-in Settings & Web Push routes (VAPID private key stays strictly on the server)
+app.get("/api/push/public-key", (_req, res) => {
+  const publicKey = pushService.getPublicKey();
+  if (!publicKey) {
+    return res.status(503).json({ error: "Web Push is still initializing." });
+  }
+  res.json({ publicKey });
+});
+
+app.get("/api/settings", async (_req, res) => {
+  try {
+    const [settings, expenses, subs] = await Promise.all([
+      pushService.getSettings(),
+      readExpenses(),
+      pushService.getSubscriptions(),
+    ]);
+    const checkinSummary = computeCheckinSummary(expenses, settings.dailyLimit);
+    res.json({
+      settings,
+      checkinSummary,
+      subscriptionCount: subs.length,
+    });
+  } catch (error) {
+    console.error("GET /api/settings error:", error);
+    res.status(500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.put("/api/settings", async (req, res) => {
+  try {
+    const settings = await pushService.updateSettings(req.body || {});
+    const expenses = await readExpenses();
+    const checkinSummary = computeCheckinSummary(expenses, settings.dailyLimit);
+    res.json({ settings, checkinSummary });
+  } catch (error) {
+    console.error("PUT /api/settings error:", error);
+    res.status(500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/checkin/complete", async (_req, res) => {
+  try {
+    const { settings, alreadyCheckedIn } = await pushService.markDailyCheckinDone();
+    const expenses = await readExpenses();
+    const checkinSummary = computeCheckinSummary(expenses, settings.dailyLimit);
+    res.json({ settings, checkinSummary, alreadyCheckedIn });
+  } catch (error) {
+    console.error("POST /api/checkin/complete error:", error);
+    res.status(500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/push/subscribe", async (req, res) => {
+  try {
+    const subscription = req.body?.subscription || req.body;
+    const result = await pushService.saveSubscription(subscription);
+    res.status(201).json({ ok: true, subscriptionCount: result.count });
+  } catch (error) {
+    const status = error.statusCode || 500;
+    res.status(status).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.delete("/api/push/subscribe", async (req, res) => {
+  try {
+    const endpoint = req.body?.endpoint;
+    const result = await pushService.removeSubscription(endpoint);
+    res.json({ ok: true, subscriptionCount: result.count });
+  } catch (error) {
+    res.status(500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/push/test", async (req, res) => {
+  try {
+    const endpoint = req.body?.endpoint || null;
+    const result = await pushService.sendTestReminder(endpoint);
+    res.json(result);
+  } catch (error) {
+    console.error("POST /api/push/test error:", error);
+    res.status(500).json({ error: formatErrorMessage(error) });
+  }
+});
+
 // Express 5 error handler (catches multer size limit errors, etc.)
 app.use((err, _req, res, _next) => {
   if (err instanceof multer.MulterError) {
@@ -538,7 +633,9 @@ app.use((err, _req, res, _next) => {
 });
 
 ensureExpensesFile()
-  .then(() => {
+  .then(async () => {
+    await pushService.initVapid();
+    pushService.startScheduler();
     app.listen(PORT, () => {
       console.log(`DhanaMitra backend running at http://localhost:${PORT}`);
       const hasKey = Boolean(

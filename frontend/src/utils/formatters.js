@@ -71,76 +71,57 @@ export const SAMPLE_PROMPTS = [
   },
 ];
 
+// Clearly distinct category colours for high contrast in both light & dark modes
 export const CATEGORY_META = {
   "Food & Dining": {
-    color: "#D97706",
-    chipClass:
-      "bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft",
-    badgeClass:
-      "bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft",
+    color: "#EA580C", // Deep Saffron Orange
+    chipClass: "bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-200",
+    badgeClass: "bg-orange-100 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300",
   },
   Groceries: {
-    color: "#138808",
-    chipClass:
-      "bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft",
-    badgeClass:
-      "bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft",
+    color: "#16A34A", // India Green
+    chipClass: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200",
+    badgeClass: "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300",
   },
   Transport: {
-    color: "#065F46",
-    chipClass:
-      "bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-subtle dark:text-dark-on-surface-subtle",
-    badgeClass:
-      "bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-subtle dark:text-dark-on-surface-subtle",
+    color: "#2563EB", // Royal Blue
+    chipClass: "bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200",
+    badgeClass: "bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300",
   },
   "Bills & Utilities": {
-    color: "#FF9933",
-    chipClass:
-      "bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft",
-    badgeClass:
-      "bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft",
+    color: "#7C3AED", // Violet
+    chipClass: "bg-violet-100 dark:bg-violet-950/60 text-violet-800 dark:text-violet-200",
+    badgeClass: "bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300",
   },
   Shopping: {
-    color: "#B45309",
-    chipClass:
-      "bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft",
-    badgeClass:
-      "bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft",
+    color: "#DB2777", // Magenta / Rose
+    chipClass: "bg-pink-100 dark:bg-pink-950/60 text-pink-800 dark:text-pink-200",
+    badgeClass: "bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300",
   },
   Health: {
-    color: "#E05A47",
-    chipClass:
-      "bg-light-error-soft dark:bg-dark-error-soft text-light-on-error-soft dark:text-dark-on-error-soft",
-    badgeClass:
-      "bg-light-error-soft dark:bg-dark-error-soft text-light-on-error-soft dark:text-dark-on-error-soft",
+    color: "#DC2626", // Crimson Red
+    chipClass: "bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-200",
+    badgeClass: "bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300",
   },
   Entertainment: {
-    color: "#0D9488",
-    chipClass:
-      "bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft",
-    badgeClass:
-      "bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft",
+    color: "#0891B2", // Cyan
+    chipClass: "bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-200",
+    badgeClass: "bg-cyan-100 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300",
   },
   Travel: {
-    color: "#15803D",
-    chipClass:
-      "bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-subtle dark:text-dark-on-surface-subtle",
-    badgeClass:
-      "bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-subtle dark:text-dark-on-surface-subtle",
+    color: "#4F46E5", // Indigo
+    chipClass: "bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200",
+    badgeClass: "bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300",
   },
   Education: {
-    color: "#047857",
-    chipClass:
-      "bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft",
-    badgeClass:
-      "bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft",
+    color: "#CA8A04", // Warm Gold
+    chipClass: "bg-yellow-100 dark:bg-yellow-950/60 text-yellow-800 dark:text-yellow-200",
+    badgeClass: "bg-yellow-100 dark:bg-yellow-950/60 text-yellow-700 dark:text-yellow-300",
   },
   Other: {
-    color: "#57615B",
-    chipClass:
-      "bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-subtle dark:text-dark-on-surface-subtle",
-    badgeClass:
-      "bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-subtle dark:text-dark-on-surface-subtle",
+    color: "#64748B", // Slate Grey
+    chipClass: "bg-slate-100 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200",
+    badgeClass: "bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300",
   },
 };
 
