@@ -1,0 +1,305 @@
+import { AudioLines, Loader2, Mic, Square, Upload } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { formatDuration, LANGUAGE_OPTIONS, SAMPLE_PROMPTS } from "../utils/formatters";
+
+const HOLD_THRESHOLD_MS = 280;
+
+export default function VoiceRecorderCard({
+  isProcessing,
+  statusLabel,
+  selectedLanguage,
+  onAudioReady,
+  onError,
+}) {
+  const [isRecording, setIsRecording] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [holdMode, setHoldMode] = useState(false);
+  const [hintText, setHintText] = useState("");
+
+  const mediaRecorderRef = useRef(null);
+  const streamRef = useRef(null);
+  const chunksRef = useRef([]);
+  const timerRef = useRef(null);
+  const pointerDownTimeRef = useRef(0);
+  const startedByPointerRef = useRef(false);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      cleanupStream();
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  function cleanupStream() {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+  }
+
+  function pickMimeType() {
+    const candidates = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+      "audio/ogg;codecs=opus",
+    ];
+    if (typeof MediaRecorder === "undefined") return "";
+    return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+  }
+
+  async function startRecording() {
+    if (isRecording || isProcessing) return;
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      onError?.("Your browser does not support voice recording. Try uploading an audio file instead.");
+      return;
+    }
+
+    try {
+      onError?.("");
+      setHintText("");
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      const mimeType = pickMimeType();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          chunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const finalMime = recorder.mimeType || mimeType || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: finalMime });
+        cleanupStream();
+        if (timerRef.current) {
+          clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
+        setIsRecording(false);
+        setHoldMode(false);
+        setElapsedSeconds(0);
+
+        if (blob.size < 1000) {
+          onError?.("Recording was too short. Hold or tap to speak for at least a second.");
+          return;
+        }
+
+        const ext = finalMime.includes("mp4")
+          ? "m4a"
+          : finalMime.includes("ogg")
+            ? "ogg"
+            : "webm";
+        onAudioReady(blob, `expense-${Date.now()}.${ext}`);
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start(200);
+      setIsRecording(true);
+      setElapsedSeconds(0);
+
+      timerRef.current = setInterval(() => {
+        setElapsedSeconds((prev) => {
+          if (prev >= 29) {
+            stopRecording();
+            return 30;
+          }
+          return prev + 1;
+        });
+      }, 1000);
+    } catch (err) {
+      cleanupStream();
+      setIsRecording(false);
+      onError?.(
+        err?.name === "NotAllowedError"
+          ? "Microphone permission denied. Please allow mic access or upload an audio clip."
+          : "Could not access microphone. Please check your device settings.",
+      );
+    }
+  }
+
+  function stopRecording() {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      recorder.stop();
+    }
+  }
+
+  function handlePointerDown(e) {
+    if (isProcessing || e.button > 0) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pointerDownTimeRef.current = Date.now();
+
+    if (!isRecording) {
+      startedByPointerRef.current = true;
+      setHoldMode(true);
+      startRecording();
+    } else {
+      startedByPointerRef.current = false;
+    }
+  }
+
+  function handlePointerUp() {
+    if (isProcessing) return;
+    const heldMs = Date.now() - pointerDownTimeRef.current;
+
+    if (startedByPointerRef.current) {
+      if (heldMs >= HOLD_THRESHOLD_MS) {
+        stopRecording();
+      } else {
+        setHoldMode(false);
+      }
+      startedByPointerRef.current = false;
+    } else if (isRecording) {
+      stopRecording();
+    }
+  }
+
+  function handleFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    onError?.("");
+    setHintText("");
+    onAudioReady(file, file.name);
+    e.target.value = "";
+  }
+
+  const activeLang =
+    LANGUAGE_OPTIONS.find((lang) => lang.code === selectedLanguage) || LANGUAGE_OPTIONS[0];
+
+  return (
+    <section
+      className="flex flex-col items-center text-center gap-3 py-2"
+      aria-label="Voice expense logger"
+    >
+      {/* Hero Mic Button with Saffron-White-Green Tri-Color Ring */}
+      <div className="relative flex items-center justify-center">
+        {isRecording && (
+          <div
+            className="absolute w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-light-saffron-soft dark:bg-dark-saffron-soft mic-listening-halo"
+            aria-hidden="true"
+          />
+        )}
+
+        <div className="tricolor-mic-ring p-1.5 rounded-full relative z-10">
+          <div className="bg-light-surface-card dark:bg-dark-surface-card p-1.5 rounded-full">
+            <button
+              type="button"
+              onPointerDown={handlePointerDown}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={() => {
+                if (isRecording && holdMode) stopRecording();
+              }}
+              disabled={isProcessing}
+              aria-label={
+                isRecording
+                  ? "Stop recording expense"
+                  : "Hold or tap to record expense by voice"
+              }
+              className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full flex flex-col items-center justify-center gap-1 shadow-md transition-transform duration-180 select-none touch-none cursor-pointer focus:outline-none focus-visible:ring-4 focus-visible:ring-light-saffron dark:focus-visible:ring-dark-saffron active:scale-95 ${
+                isProcessing
+                  ? "bg-light-ink-green dark:bg-dark-surface-subtle text-white cursor-wait"
+                  : isRecording
+                    ? "bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error scale-105"
+                    : "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-95"
+              }`}
+            >
+              {isProcessing ? (
+                <Loader2 className="w-9 h-9 animate-spin" aria-hidden="true" />
+              ) : isRecording ? (
+                <>
+                  <Square className="w-7 h-7 fill-current" aria-hidden="true" />
+                  <span className="text-[11px] font-bold tabular-nums leading-none">
+                    {formatDuration(elapsedSeconds)}
+                  </span>
+                </>
+              ) : (
+                <Mic className="w-9 h-9" strokeWidth={2.2} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-0.5">
+        <p className="text-base font-semibold text-light-primary dark:text-dark-primary">
+          {isProcessing
+            ? statusLabel || "Coaching your expense..."
+            : isRecording
+              ? holdMode
+                ? "Listening… release to send"
+                : "Listening… tap again to stop"
+              : "Hold or tap to record"}
+        </p>
+        <p className="text-xs font-medium text-light-on-surface-muted dark:text-dark-on-surface-muted">
+          {activeLang.prompt}
+        </p>
+      </div>
+
+      {/* Sample phrase chips */}
+      <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 w-full max-w-full">
+        {SAMPLE_PROMPTS.map((chip) => (
+          <button
+            key={chip.text}
+            type="button"
+            disabled={isProcessing || isRecording}
+            onClick={() =>
+              setHintText(`Tap the mic and try saying ${chip.text}`)
+            }
+            className={`inline-flex items-center gap-1.5 rounded-full border border-light-outline dark:border-dark-outline px-3 py-1.5 text-xs font-medium max-w-full text-left transition-colors cursor-pointer disabled:opacity-50 ${
+              chip.accent
+                ? "bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft hover:bg-light-saffron dark:hover:bg-dark-saffron hover:text-light-on-saffron dark:hover:text-dark-on-saffron"
+                : "bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft"
+            }`}
+          >
+            {chip.accent ? (
+              <AudioLines
+                className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary shrink-0"
+                aria-hidden="true"
+              />
+            ) : (
+              <Mic
+                className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary shrink-0"
+                aria-hidden="true"
+              />
+            )}
+            <span className="leading-snug break-words">{chip.text}</span>
+          </button>
+        ))}
+      </div>
+
+      {hintText && (
+        <p className="text-[11px] font-medium text-light-primary dark:text-dark-primary px-3">
+          {hintText}
+        </p>
+      )}
+
+      {/* Keep audio file upload working cleanly */}
+      <div className="pt-0.5">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.flac"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isProcessing || isRecording}
+          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors cursor-pointer disabled:opacity-40"
+        >
+          <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+          Upload audio clip
+        </button>
+      </div>
+    </section>
+  );
+}

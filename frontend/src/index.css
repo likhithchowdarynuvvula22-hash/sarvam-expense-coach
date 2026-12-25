@@ -1,0 +1,293 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Telugu", system-ui, -apple-system, sans-serif;
+  --font-telugu: "Noto Sans Telugu", "Plus Jakarta Sans", system-ui, sans-serif;
+
+  /* DhanaMitra — Festive Morning (Light) */
+  --color-light-primary: #065f46;
+  --color-light-on-primary: #ffffff;
+  --color-light-primary-soft: #e9f3ec;
+  --color-light-on-primary-soft: #065f46;
+  --color-light-saffron: #ff9933;
+  --color-light-on-saffron: #2e1500;
+  --color-light-saffron-soft: #ffeee2;
+  --color-light-on-saffron-soft: #4c2700;
+  --color-light-india-green: #138808;
+  --color-light-on-india-green: #ffffff;
+  --color-light-surface: #f8faf9;
+  --color-light-on-surface: #141e19;
+  --color-light-on-surface-muted: #57615b;
+  --color-light-surface-card: #ffffff;
+  --color-light-on-surface-card: #141e19;
+  --color-light-surface-subtle: #eff1f0;
+  --color-light-on-surface-subtle: #3f4944;
+  --color-light-outline: #dae5de;
+  --color-light-outline-strong: #bec9c2;
+  --color-light-progress-amber: #d97706;
+  --color-light-progress-coral: #e05a47;
+  --color-light-error: #ba1a1a;
+  --color-light-on-error: #ffffff;
+  --color-light-error-soft: #ffedea;
+  --color-light-on-error-soft: #93000a;
+  --color-light-ink-green: #071a12;
+  --color-light-on-ink-green: #ffffff;
+  --color-light-ink-green-muted: #b8d4c5;
+
+  /* DhanaMitra — Festive Morning (Dark) */
+  --color-dark-primary: #34c759;
+  --color-dark-on-primary: #071a12;
+  --color-dark-primary-soft: #143828;
+  --color-dark-on-primary-soft: #a7f3d0;
+  --color-dark-saffron: #ffa94d;
+  --color-dark-on-saffron: #071a12;
+  --color-dark-saffron-soft: #2d2111;
+  --color-dark-on-saffron-soft: #ffd199;
+  --color-dark-india-green: #34c759;
+  --color-dark-on-india-green: #071a12;
+  --color-dark-surface: #071a12;
+  --color-dark-on-surface: #f4f7f5;
+  --color-dark-on-surface-muted: #a7bbb0;
+  --color-dark-surface-card: #0f261c;
+  --color-dark-on-surface-card: #f4f7f5;
+  --color-dark-surface-subtle: #163024;
+  --color-dark-on-surface-subtle: #d1e0d8;
+  --color-dark-outline: #1f3d2f;
+  --color-dark-outline-strong: #2d5442;
+  --color-dark-progress-amber: #ffa94d;
+  --color-dark-progress-coral: #ff7a6b;
+  --color-dark-error: #ff7a6b;
+  --color-dark-on-error: #071a12;
+  --color-dark-error-soft: #3b1816;
+  --color-dark-on-error-soft: #ffb4ab;
+  --color-dark-ink-green: #071a12;
+  --color-dark-on-ink-green: #f4f7f5;
+  --color-dark-ink-green-muted: #a7bbb0;
+}
+
+:root {
+  --dm-surface: #f8faf9;
+  --dm-glow-saffron: rgba(255, 153, 51, 0.16);
+  --dm-glow-green: rgba(19, 136, 8, 0.11);
+  --dm-rangoli-saffron: rgba(255, 153, 51, 0.22);
+  --dm-rangoli-green: rgba(19, 136, 8, 0.14);
+  --dm-saffron: #ff9933;
+  --dm-white: #ffffff;
+  --dm-green: #138808;
+  --dm-amber: #d97706;
+  --dm-coral: #e05a47;
+  --dm-ring-shadow-a: rgba(255, 153, 51, 0.28);
+  --dm-ring-shadow-b: rgba(19, 136, 8, 0.2);
+  --dm-aurora-saffron: rgba(255, 153, 51, 0.88);
+  --dm-aurora-saffron-mid: rgba(255, 153, 51, 0.3);
+  --dm-aurora-white: rgba(255, 255, 255, 0.68);
+  --dm-aurora-white-mid: rgba(255, 255, 255, 0.22);
+  --dm-aurora-green: rgba(19, 136, 8, 0.9);
+  --dm-aurora-green-mid: rgba(19, 136, 8, 0.32);
+}
+
+html.dark {
+  --dm-surface: #071a12;
+  --dm-glow-saffron: rgba(255, 169, 77, 0.09);
+  --dm-glow-green: rgba(52, 199, 89, 0.08);
+  --dm-rangoli-saffron: rgba(255, 169, 77, 0.16);
+  --dm-rangoli-green: rgba(52, 199, 89, 0.12);
+  --dm-saffron: #ffa94d;
+  --dm-white: #f4f7f5;
+  --dm-green: #34c759;
+  --dm-amber: #ffa94d;
+  --dm-coral: #ff7a6b;
+  --dm-ring-shadow-a: rgba(255, 169, 77, 0.32);
+  --dm-ring-shadow-b: rgba(52, 199, 89, 0.26);
+  --dm-aurora-saffron: rgba(255, 169, 77, 0.95);
+  --dm-aurora-saffron-mid: rgba(255, 169, 77, 0.38);
+  --dm-aurora-white: rgba(244, 247, 245, 0.78);
+  --dm-aurora-white-mid: rgba(244, 247, 245, 0.26);
+  --dm-aurora-green: rgba(52, 199, 89, 0.96);
+  --dm-aurora-green-mid: rgba(52, 199, 89, 0.4);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--dm-surface);
+  }
+}
+
+/* Warm festive morning / calm night ambient light */
+.festive-canvas-bg {
+  background-color: var(--dm-surface);
+  background-image:
+    radial-gradient(110% 340px at 50% -40px, var(--dm-glow-saffron) 0%, transparent 75%),
+    radial-gradient(110% 300px at 50% 105%, var(--dm-glow-green) 0%, transparent 72%);
+}
+
+/* Faint rangoli dot pattern behind the header only */
+.rangoli-header-bg {
+  background-image:
+    radial-gradient(circle, var(--dm-rangoli-saffron) 1.5px, transparent 1.5px),
+    radial-gradient(circle, var(--dm-rangoli-green) 1px, transparent 1px);
+  background-size: 22px 22px;
+  background-position: 0 0, 11px 11px;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+/* Saffron-White-Green tri-color ring around the hero microphone */
+.tricolor-mic-ring {
+  background: conic-gradient(
+    from 210deg,
+    var(--dm-saffron) 0deg 120deg,
+    var(--dm-white) 120deg 225deg,
+    var(--dm-green) 225deg 345deg,
+    var(--dm-saffron) 345deg 360deg
+  );
+  box-shadow:
+    0 10px 28px -6px var(--dm-ring-shadow-a),
+    0 8px 22px -6px var(--dm-ring-shadow-b);
+}
+
+/* Budget progress bar: green -> amber -> coral near the limit */
+.budget-progress-gradient {
+  background: linear-gradient(90deg, var(--dm-green) 0%, var(--dm-amber) 62%, var(--dm-coral) 100%);
+}
+
+/* Gathered tri-color ribbon at top of Coach Reply receipt card */
+.tricolor-receipt-bar {
+  background: linear-gradient(90deg, var(--dm-saffron) 0%, var(--dm-white) 50%, var(--dm-green) 100%);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes mic-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.16;
+  }
+}
+
+.mic-listening-halo {
+  animation: mic-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes eq-bar {
+  0%,
+  100% {
+    height: 6px;
+  }
+  50% {
+    height: 20px;
+  }
+}
+
+.eq-bar {
+  animation: eq-bar 0.85s ease-in-out infinite;
+}
+
+/* Living tri-color aurora ribbons blooming from bottom edge in Listening state */
+.aurora-ribbon-saffron {
+  background: radial-gradient(
+    ellipse 88% 70% at 22% 100%,
+    var(--dm-aurora-saffron) 0%,
+    var(--dm-aurora-saffron-mid) 50%,
+    transparent 78%
+  );
+  filter: blur(26px);
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+}
+
+.aurora-ribbon-white {
+  background: radial-gradient(
+    ellipse 78% 62% at 50% 100%,
+    var(--dm-aurora-white) 0%,
+    var(--dm-aurora-white-mid) 48%,
+    transparent 76%
+  );
+  filter: blur(28px);
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+}
+
+.aurora-ribbon-green {
+  background: radial-gradient(
+    ellipse 88% 72% at 78% 100%,
+    var(--dm-aurora-green) 0%,
+    var(--dm-aurora-green-mid) 52%,
+    transparent 80%
+  );
+  filter: blur(26px);
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+}
+
+@keyframes aurora-drift-saffron {
+  0%,
+  100% {
+    transform: translateY(12%) scaleY(0.92) scaleX(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translateY(-5%) scaleY(1.12) scaleX(1.06);
+    opacity: 0.92;
+  }
+}
+
+@keyframes aurora-drift-green {
+  0%,
+  100% {
+    transform: translateY(10%) scaleY(0.94) scaleX(1.04);
+    opacity: 0.68;
+  }
+  50% {
+    transform: translateY(-6%) scaleY(1.14) scaleX(0.96);
+    opacity: 0.94;
+  }
+}
+
+.aurora-idle-saffron {
+  animation: aurora-drift-saffron 3.4s ease-in-out infinite;
+}
+
+.aurora-idle-green {
+  animation: aurora-drift-green 3.8s ease-in-out infinite 0.6s;
+}
+
+@keyframes wave-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1.18);
+  }
+}
+
+.is-playing .waveform-bar {
+  animation: wave-bounce 0.72s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

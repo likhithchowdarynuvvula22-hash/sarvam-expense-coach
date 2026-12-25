@@ -1,0 +1,756 @@
+<!DOCTYPE html><html lang="te"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" id="theme-color-meta" content="#F8FAF9">
+  <title>DhanaMitra (ధనమిత్ర) — Insights</title>
+  <script>
+    (function () {
+      var pref = 'system';
+      try { pref = localStorage.getItem('dhanamitra-theme') || 'system'; } catch (e) {}
+      var isDark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      var root = document.documentElement;
+      if (isDark) root.classList.add('dark'); else root.classList.remove('dark');
+      root.setAttribute('data-theme-pref', pref);
+      var meta = document.getElementById('theme-color-meta');
+      if (meta) meta.setAttribute('content', isDark ? '#071A12' : '#F8FAF9');
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#065F46',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-soft': '#E9F3EC',
+        'light-on-primary-soft': '#065F46',
+        'light-saffron': '#FF9933',
+        'light-on-saffron': '#2E1500',
+        'light-saffron-soft': '#FFEEE2',
+        'light-on-saffron-soft': '#4C2700',
+        'light-india-green': '#138808',
+        'light-on-india-green': '#FFFFFF',
+        'light-surface': '#F8FAF9',
+        'light-on-surface': '#141E19',
+        'light-on-surface-muted': '#57615B',
+        'light-surface-card': '#FFFFFF',
+        'light-on-surface-card': '#141E19',
+        'light-surface-subtle': '#EFF1F0',
+        'light-on-surface-subtle': '#3F4944',
+        'light-outline': '#DAE5DE',
+        'light-outline-strong': '#BEC9C2',
+        'light-progress-amber': '#D97706',
+        'light-progress-coral': '#E05A47',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-soft': '#FFEDEA',
+        'light-on-error-soft': '#93000A',
+        'light-ink-green': '#071A12',
+        'light-on-ink-green': '#FFFFFF',
+        'light-ink-green-muted': '#B8D4C5',
+        'dark-primary': '#34C759',
+        'dark-on-primary': '#071A12',
+        'dark-primary-soft': '#143828',
+        'dark-on-primary-soft': '#A7F3D0',
+        'dark-saffron': '#FFA94D',
+        'dark-on-saffron': '#071A12',
+        'dark-saffron-soft': '#2D2111',
+        'dark-on-saffron-soft': '#FFD199',
+        'dark-india-green': '#34C759',
+        'dark-on-india-green': '#071A12',
+        'dark-surface': '#071A12',
+        'dark-on-surface': '#F4F7F5',
+        'dark-on-surface-muted': '#A7BBB0',
+        'dark-surface-card': '#0F261C',
+        'dark-on-surface-card': '#F4F7F5',
+        'dark-surface-subtle': '#163024',
+        'dark-on-surface-subtle': '#D1E0D8',
+        'dark-outline': '#1F3D2F',
+        'dark-outline-strong': '#2D5442',
+        'dark-progress-amber': '#FFA94D',
+        'dark-progress-coral': '#FF7A6B',
+        'dark-error': '#FF7A6B',
+        'dark-on-error': '#071A12',
+        'dark-error-soft': '#3B1816',
+        'dark-on-error-soft': '#FFB4AB',
+        'dark-ink-green': '#071A12',
+        'dark-on-ink-green': '#F4F7F5',
+        'dark-ink-green-muted': '#A7BBB0',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'telugu': ['"Noto Sans Telugu"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'telugu-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'telugu-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '120ms',
+        'voice-press': '180ms',
+        'card-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'voice-press': '0ms',
+        'card-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'ease-out',
+        'voice-press': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root {
+      --dm-surface: #F8FAF9;
+      --dm-glow-saffron: rgba(255, 153, 51, 0.16);
+      --dm-glow-green: rgba(19, 136, 8, 0.11);
+      --dm-rangoli-saffron: rgba(255, 153, 51, 0.22);
+      --dm-rangoli-green: rgba(19, 136, 8, 0.14);
+      --dm-primary: #065F46;
+      --dm-saffron: #FF9933;
+      --dm-green: #138808;
+      --dm-amber: #D97706;
+      --dm-ring-track: #EFF1F0;
+    }
+
+    html.dark {
+      --dm-surface: #071A12;
+      --dm-glow-saffron: rgba(255, 169, 77, 0.09);
+      --dm-glow-green: rgba(52, 199, 89, 0.08);
+      --dm-rangoli-saffron: rgba(255, 169, 77, 0.16);
+      --dm-rangoli-green: rgba(52, 199, 89, 0.12);
+      --dm-primary: #34C759;
+      --dm-saffron: #FFA94D;
+      --dm-green: #34C759;
+      --dm-amber: #FFA94D;
+      --dm-ring-track: #163024;
+    }
+
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', sans-serif;
+    }
+
+    .festive-canvas-bg {
+      background-color: var(--dm-surface);
+      background-image:
+        radial-gradient(110% 340px at 50% -40px, var(--dm-glow-saffron) 0%, transparent 75%),
+        radial-gradient(110% 300px at 50% 105%, var(--dm-glow-green) 0%, transparent 72%);
+    }
+
+    .rangoli-header-bg {
+      background-image:
+        radial-gradient(circle, var(--dm-rangoli-saffron) 1.5px, transparent 1.5px),
+        radial-gradient(circle, var(--dm-rangoli-green) 1px, transparent 1px);
+      background-size: 22px 22px;
+      background-position: 0 0, 11px 11px;
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+      mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="festive-canvas-bg min-h-[884px] w-full max-w-md mx-auto relative flex flex-col pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Shared Shell Header with faint rangoli dot pattern behind it only -->
+    <header class="relative px-page-margin pt-xl pb-lg overflow-visible">
+      <div class="rangoli-header-bg absolute inset-0 pointer-events-none" aria-hidden="true"></div>
+
+      <div class="relative z-20 flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-md min-w-0">
+            <div class="w-10 h-10 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shadow-sm shrink-0">
+              <span class="material-symbols-outlined text-headline-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">savings</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <div class="flex items-baseline gap-sm flex-wrap">
+                <h1 class="font-headline text-headline-lg text-light-primary dark:text-dark-primary min-w-0" data-design-text-token="headline-lg">DhanaMitra</h1>
+                <span class="font-telugu text-title-md text-light-on-saffron-soft dark:text-dark-on-saffron-soft" data-design-text-token="title-md">ధనమిత్ర</span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Your Voice Savings Friend</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-xs shrink-0">
+            <span class="inline-flex items-center gap-xs rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-sm py-xs font-label text-label-sm text-light-primary dark:text-dark-primary shadow-sm" data-design-text-token="label-sm">
+              <span class="material-symbols-outlined text-body-md text-light-india-green dark:text-dark-india-green" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">wb_sunny</span>
+              <span data-design-text-token="label-sm">Shubhodayam</span>
+            </span>
+
+            <!-- Theme Toggle (Light / Dark / System) -->
+            <div class="relative" id="theme-menu-wrapper">
+              <button id="theme-toggle-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Theme mode" class="w-9 h-9 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface flex items-center justify-center shadow-sm transition-colors duration-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span id="theme-toggle-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">contrast</span>
+              </button>
+
+              <div id="theme-popover" hidden role="menu" aria-label="Choose theme" class="absolute right-0 mt-xs w-40 rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline shadow-lg p-xs z-50 flex flex-col gap-xs">
+                <button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="light" class="theme-choice-btn w-full flex items-center justify-between gap-sm rounded-lg px-md py-sm font-label text-label-sm text-light-on-surface-card dark:text-dark-on-surface-card hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors">
+                  <span class="inline-flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">light_mode</span>
+                    <span>Light</span>
+                  </span>
+                  <span class="theme-check material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary opacity-0" aria-hidden="true">check</span>
+                </button>
+                <button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="dark" class="theme-choice-btn w-full flex items-center justify-between gap-sm rounded-lg px-md py-sm font-label text-label-sm text-light-on-surface-card dark:text-dark-on-surface-card hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors">
+                  <span class="inline-flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">dark_mode</span>
+                    <span>Dark</span>
+                  </span>
+                  <span class="theme-check material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary opacity-0" aria-hidden="true">check</span>
+                </button>
+                <button type="button" role="menuitemradio" aria-checked="true" data-theme-choice="system" class="theme-choice-btn w-full flex items-center justify-between gap-sm rounded-lg px-md py-sm font-label text-label-sm text-light-on-surface-card dark:text-dark-on-surface-card hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors">
+                  <span class="inline-flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">desktop_windows</span>
+                    <span>System</span>
+                  </span>
+                  <span class="theme-check material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary" aria-hidden="true">check</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Language Pills -->
+        <div class="flex items-center gap-sm overflow-x-auto no-scrollbar py-xs" role="group" aria-label="Choose voice language">
+          <button data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" class="lang-pill inline-flex items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-md py-xs font-telugu text-telugu-sm shadow-sm shrink-0 transition-colors duration-tap-feedback ease-tap-feedback focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="telugu-sm">తెలుగు</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" class="lang-pill inline-flex items-center justify-center rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle border border-light-outline dark:border-dark-outline px-md py-xs font-label text-label-sm shrink-0 transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="label-sm">हिंदी</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" class="lang-pill inline-flex items-center justify-center rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle border border-light-outline dark:border-dark-outline px-md py-xs font-label text-label-sm shrink-0 transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="label-sm">English</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" class="lang-pill inline-flex items-center justify-center rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle border border-light-outline dark:border-dark-outline px-md py-xs font-label text-label-sm shrink-0 transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="label-sm">தமிழ்</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" class="lang-pill inline-flex items-center justify-center rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle border border-light-outline dark:border-dark-outline px-md py-xs font-label text-label-sm shrink-0 transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="label-sm">ಕನ್ನಡ</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="px-page-margin flex flex-col gap-lg">
+
+      <!-- Page Title & Empty State Preview Toggle -->
+      <div class="flex items-center justify-between gap-sm">
+        <h2 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Spending Insights</h2>
+        <button id="empty-state-toggle" type="button" aria-pressed="false" class="inline-flex items-center gap-xs rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-md py-xs font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted transition-colors duration-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <span class="material-symbols-outlined text-body-sm" aria-hidden="true">visibility</span>
+          <span id="empty-toggle-label" data-design-text-token="label-sm">Empty state</span>
+        </button>
+      </div>
+
+      <!-- Segmented Control: Daily, Weekly, Monthly, Yearly -->
+      <div role="tablist" aria-label="Time period" class="grid grid-cols-4 gap-xs p-xs rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline shadow-sm">
+        <button role="tab" aria-selected="false" data-period="daily" type="button" class="period-tab rounded-full py-sm px-xs font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted transition-colors duration-tap-feedback hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <span data-design-text-token="label-sm">Daily</span>
+        </button>
+        <button role="tab" aria-selected="false" data-period="weekly" type="button" class="period-tab rounded-full py-sm px-xs font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted transition-colors duration-tap-feedback hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <span data-design-text-token="label-sm">Weekly</span>
+        </button>
+        <button role="tab" aria-selected="true" data-period="monthly" type="button" class="period-tab rounded-full py-sm px-xs font-label text-label-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm transition-colors duration-tap-feedback focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <span data-design-text-token="label-sm">Monthly</span>
+        </button>
+        <button role="tab" aria-selected="false" data-period="yearly" type="button" class="period-tab rounded-full py-sm px-xs font-label text-label-sm text-light-on-surface-muted dark:text-dark-on-surface-muted transition-colors duration-tap-feedback hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <span data-design-text-token="label-sm">Yearly</span>
+        </button>
+      </div>
+
+      <!-- Main Insights Content (hidden when empty state is active) -->
+      <div id="insights-content" class="flex flex-col gap-lg">
+
+        <!-- Total, Change from Previous Period, and Donut/Bar Toggle + Chart Card -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full rounded-xl bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card border border-light-outline dark:border-dark-outline p-lg shadow-sm flex flex-col gap-lg">
+          <header class="flex items-start justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <span id="period-caption" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">December 2026</span>
+              <span id="period-total" class="font-display text-display-lg-mobile text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="display-lg-mobile">₹8,825</span>
+              <span id="period-change" class="inline-flex items-center gap-xs font-label text-label-sm text-light-india-green dark:text-dark-india-green" data-design-text-token="label-sm">
+                <span class="material-symbols-outlined text-body-sm" aria-hidden="true">south_east</span>
+                <span data-design-text-token="label-sm">14% less than November</span>
+              </span>
+            </div>
+
+            <!-- Donut / Bar Toggle -->
+            <div class="inline-flex items-center p-xs rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle border border-light-outline dark:border-dark-outline shrink-0" role="group" aria-label="Chart view">
+              <button id="toggle-bar-btn" type="button" aria-pressed="true" class="inline-flex items-center gap-xs rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-md py-xs font-label text-label-sm shadow-sm transition-colors duration-tap-feedback focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="material-symbols-outlined text-body-sm" aria-hidden="true">bar_chart</span>
+                <span data-design-text-token="label-sm">Bar</span>
+              </button>
+              <button id="toggle-donut-btn" type="button" aria-pressed="false" class="inline-flex items-center gap-xs rounded-full text-light-on-surface-muted dark:text-dark-on-surface-muted px-md py-xs font-label text-label-sm transition-colors duration-tap-feedback hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="material-symbols-outlined text-body-sm" aria-hidden="true">donut_large</span>
+                <span data-design-text-token="label-sm">Donut</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- Bar Chart View -->
+          <div id="bar-chart-view" class="flex flex-col gap-sm">
+            <div id="bar-chart-grid" class="grid grid-cols-4 gap-sm items-end h-40 pt-md px-xs border-b border-light-outline dark:border-dark-outline">
+              <!-- Populated dynamically per period -->
+            </div>
+            <p id="chart-footnote" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">
+              Weekly breakdown for December
+            </p>
+          </div>
+
+          <!-- Donut Chart View (hidden by default) -->
+          <div id="donut-chart-view" hidden class="flex flex-col items-center gap-md py-sm">
+            <div class="relative w-44 h-44 flex items-center justify-center">
+              <svg viewBox="0 0 120 120" class="w-full h-full -rotate-90" role="img" aria-label="Spending by category donut chart">
+                <circle cx="60" cy="60" r="46" fill="none" stroke="var(--dm-ring-track)" stroke-width="14"></circle>
+                <circle id="donut-seg-1" cx="60" cy="60" r="46" fill="none" stroke="var(--dm-primary)" stroke-width="14" stroke-dasharray="116 289" stroke-dashoffset="0"></circle>
+                <circle id="donut-seg-2" cx="60" cy="60" r="46" fill="none" stroke="var(--dm-saffron)" stroke-width="14" stroke-dasharray="81 289" stroke-dashoffset="-116"></circle>
+                <circle id="donut-seg-3" cx="60" cy="60" r="46" fill="none" stroke="var(--dm-green)" stroke-width="14" stroke-dasharray="58 289" stroke-dashoffset="-197"></circle>
+                <circle id="donut-seg-4" cx="60" cy="60" r="46" fill="none" stroke="var(--dm-amber)" stroke-width="14" stroke-dasharray="34 289" stroke-dashoffset="-255"></circle>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Total</span>
+                <span id="donut-center-total" class="font-headline text-headline-lg text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="headline-lg">₹8,825</span>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-md">
+              <span class="inline-flex items-center gap-xs font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">
+                <span class="w-2.5 h-2.5 rounded-full bg-light-primary dark:bg-dark-primary inline-block" aria-hidden="true"></span>Food
+              </span>
+              <span class="inline-flex items-center gap-xs font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">
+                <span class="w-2.5 h-2.5 rounded-full bg-light-saffron dark:bg-dark-saffron inline-block" aria-hidden="true"></span>Bills
+              </span>
+              <span class="inline-flex items-center gap-xs font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">
+                <span class="w-2.5 h-2.5 rounded-full bg-light-india-green dark:bg-dark-india-green inline-block" aria-hidden="true"></span>Groceries
+              </span>
+              <span class="inline-flex items-center gap-xs font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">
+                <span class="w-2.5 h-2.5 rounded-full bg-light-progress-amber dark:bg-dark-progress-amber inline-block" aria-hidden="true"></span>Transport
+              </span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Category List with Amounts and Percentages -->
+        <section class="flex flex-col gap-md" aria-label="Spending by category">
+          <div class="flex items-center justify-between">
+            <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Categories</h3>
+            <span id="cat-count-label" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">4 categories</span>
+          </div>
+
+          <ul id="category-list" class="divide-y divide-light-outline dark:divide-dark-outline rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline shadow-sm">
+            <!-- Populated dynamically per period -->
+          </ul>
+        </section>
+
+      </div>
+
+      <!-- Empty State Card (shown when empty state is toggled) -->
+      <article id="insights-empty-state" hidden data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full rounded-xl bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card border border-light-outline dark:border-dark-outline p-xl shadow-sm flex flex-col items-center text-center gap-md">
+        <div class="w-16 h-16 rounded-full bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft flex items-center justify-center">
+          <span class="material-symbols-outlined text-display-lg-mobile text-light-primary dark:text-dark-primary" aria-hidden="true">insights</span>
+        </div>
+        <div class="flex flex-col gap-xs max-w-xs">
+          <h3 class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">No spending recorded yet</h3>
+          <p class="font-body text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted text-pretty" data-design-text-token="body-md">
+            Start by telling DhanaMitra what you spent today in Telugu, Hindi, or English.
+          </p>
+        </div>
+        <a href="../home/DhanaMitraHome.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-xl py-md font-label text-label-lg shadow-sm transition-colors duration-tap-feedback hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">mic</span>
+          <span data-design-text-token="label-lg">Record with voice</span>
+        </a>
+      </article>
+
+    </main>
+
+    <!-- Shared Shell Bottom Navigation: Home, Insights (active), Check-in -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-light-surface-card dark:bg-dark-surface-card border-t border-light-outline dark:border-dark-outline px-xl py-sm shadow-sm">
+      <ul class="grid grid-cols-3 items-center">
+        <li>
+          <a href="../home/DhanaMitraHome.html" class="flex flex-col items-center justify-center gap-xs py-xs text-light-on-surface-muted dark:text-dark-on-surface-muted font-label text-label-sm transition-colors duration-tap-feedback hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded-md">
+            <span class="px-lg py-xs rounded-full flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">home</span>
+            </span>
+            <span data-design-text-token="label-sm">Home</span>
+          </a>
+        </li>
+        <li>
+          <a href="#insights" aria-current="page" class="flex flex-col items-center justify-center gap-xs py-xs text-light-primary dark:text-dark-primary font-label text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded-md">
+            <span class="px-lg py-xs rounded-full bg-light-primary-soft dark:bg-dark-primary-soft flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">insights</span>
+            </span>
+            <span data-design-text-token="label-sm">Insights</span>
+          </a>
+        </li>
+        <li>
+          <a href="../checkin/DhanaMitraCheckInDaily.html" class="flex flex-col items-center justify-center gap-xs py-xs text-light-on-surface-muted dark:text-dark-on-surface-muted font-label text-label-sm transition-colors duration-tap-feedback hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded-md">
+            <span class="px-lg py-xs rounded-full flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">event_available</span>
+            </span>
+            <span data-design-text-token="label-sm">Check-in</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      /* Theme Toggle Controller (Light / Dark / System) */
+      const themeBtn = document.getElementById('theme-toggle-btn');
+      const themePopover = document.getElementById('theme-popover');
+      const themeIcon = document.getElementById('theme-toggle-icon');
+      const themeChoices = document.querySelectorAll('.theme-choice-btn');
+      const themeMeta = document.getElementById('theme-color-meta');
+      const mql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+      function applyTheme(pref) {
+        const isDark = pref === 'dark' || (pref === 'system' && mql && mql.matches);
+        document.documentElement.classList.toggle('dark', isDark);
+        document.documentElement.setAttribute('data-theme-pref', pref);
+        if (themeMeta) themeMeta.setAttribute('content', isDark ? '#071A12' : '#F8FAF9');
+        if (themeIcon) {
+          themeIcon.textContent = pref === 'light' ? 'light_mode' : (pref === 'dark' ? 'dark_mode' : 'contrast');
+        }
+        themeChoices.forEach((btn) => {
+          const active = btn.getAttribute('data-theme-choice') === pref;
+          btn.setAttribute('aria-checked', String(active));
+          const check = btn.querySelector('.theme-check');
+          if (check) check.classList.toggle('opacity-0', !active);
+        });
+      }
+
+      let currentPref = 'system';
+      try { currentPref = localStorage.getItem('dhanamitra-theme') || 'system'; } catch (e) {}
+      applyTheme(currentPref);
+
+      if (mql && mql.addEventListener) {
+        mql.addEventListener('change', () => {
+          if (currentPref === 'system') applyTheme('system');
+        });
+      }
+
+      if (themeBtn && themePopover) {
+        themeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = themePopover.hidden;
+          themePopover.hidden = !open;
+          themeBtn.setAttribute('aria-expanded', String(open));
+        });
+
+        themeChoices.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            currentPref = btn.getAttribute('data-theme-choice') || 'system';
+            try { localStorage.setItem('dhanamitra-theme', currentPref); } catch (e) {}
+            applyTheme(currentPref);
+            themePopover.hidden = true;
+            themeBtn.setAttribute('aria-expanded', 'false');
+          });
+        });
+
+        document.addEventListener('click', (e) => {
+          if (!themePopover.hidden && !e.target.closest('#theme-menu-wrapper')) {
+            themePopover.hidden = true;
+            themeBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !themePopover.hidden) {
+            themePopover.hidden = true;
+            themeBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+      }
+
+      /* Insights Data & Chart Controller */
+      const periodData = {
+        daily: {
+          caption: 'Today · 25 Dec (Everyday + Bills)',
+          total: '₹5,250',
+          change: '18% higher than yesterday',
+          changeIcon: 'north_east',
+          changeTone: 'text-light-progress-amber dark:text-dark-progress-amber',
+          footnote: 'Time of day · Peak around 12 PM – 3 PM',
+          colsClass: 'grid-cols-6',
+          bars: [
+            { label: '6a', pct: 18, active: false },
+            { label: '9a', pct: 36, active: false },
+            { label: '12p', pct: 92, active: true },
+            { label: '3p', pct: 48, active: false },
+            { label: '6p', pct: 64, active: false },
+            { label: '9p', pct: 24, active: false }
+          ],
+          categories: [
+            { name: 'Rent & Bills', amount: '₹4,500', pct: 86, icon: 'bolt', badgeBg: 'bg-light-saffron-soft dark:bg-dark-saffron-soft', badgeText: 'text-light-on-saffron-soft dark:text-dark-on-saffron-soft', barBg: 'bg-light-saffron dark:bg-dark-saffron' },
+            { name: 'Food & Dining', amount: '₹480', pct: 9, icon: 'restaurant', badgeBg: 'bg-light-primary-soft dark:bg-dark-primary-soft', badgeText: 'text-light-on-primary-soft dark:text-dark-on-primary-soft', barBg: 'bg-light-primary dark:bg-dark-primary' },
+            { name: 'Groceries', amount: '₹190', pct: 4, icon: 'shopping_basket', badgeBg: 'bg-light-primary-soft dark:bg-dark-primary-soft', badgeText: 'text-light-on-primary-soft dark:text-dark-on-primary-soft', barBg: 'bg-light-india-green dark:bg-dark-india-green' },
+            { name: 'Transport', amount: '₹80', pct: 1, icon: 'directions_bus', badgeBg: 'bg-light-surface-subtle dark:bg-dark-surface-subtle', badgeText: 'text-light-on-surface-subtle dark:text-dark-on-surface-subtle', barBg: 'bg-light-progress-amber dark:bg-dark-progress-amber' }
+          ]
+        },
+        weekly: {
+          caption: 'This Week · Mon – Sun',
+          total: '₹7,465',
+          change: '8% less than last week',
+          changeIcon: 'south_east',
+          changeTone: 'text-light-india-green dark:text-dark-india-green',
+          footnote: 'Monday to Sunday daily spend',
+          colsClass: 'grid-cols-7',
+          bars: [
+            { label: 'Mon', pct: 42, active: false },
+            { label: 'Tue', pct: 58, active: false },
+            { label: 'Wed', pct: 35, active: false },
+            { label: 'Thu', pct: 78, active: false },
+            { label: 'Fri', pct: 90, active: true },
+            { label: 'Sat', pct: 62, active: false },
+            { label: 'Sun', pct: 28, active: false }
+          ],
+          categories: [
+            { name: 'Rent & Bills', amount: '₹3,250', pct: 44, icon: 'bolt', badgeBg: 'bg-light-saffron-soft dark:bg-dark-saffron-soft', badgeText: 'text-light-on-saffron-soft dark:text-dark-on-saffron-soft', barBg: 'bg-light-saffron dark:bg-dark-saffron' },
+            { name: 'Food & Dining', amount: '₹2,140', pct: 29, icon: 'restaurant', badgeBg: 'bg-light-primary-soft dark:bg-dark-primary-soft', badgeText: 'text-light-on-primary-soft dark:text-dark-on-primary-soft', barBg: 'bg-light-primary dark:bg-dark-primary' },
+            { name: 'Groceries', amount: '₹1,325', pct: 18, icon: 'shopping_basket', badgeBg: 'bg-light-primary-soft dark:bg-dark-primary-soft', badgeText: 'text-light-on-primary-soft dark:text-dark-on-primary-soft', barBg: 'bg-light-india-green dark:bg-dark-india-green' },
+            { name: 'Transport', amount: '₹750', pct: 9, icon: 'directions_bus', badgeBg: 'bg-light-surface-subtle dark:bg-dark-surface-subtle', badgeText: 'text-light-on-surface-subtle dark:text-dark-on-surface-subtle', barBg: 'bg-light-progress-amber dark:bg-dark-progress-amber' }
+          ]
+        },
+        monthly: {
+          caption: 'December 2026',
+          total: '₹8,825',
+          change: '14% less than November',
+          changeIcon: 'south_east',
+          changeTone: 'text-light-india-green dark:text-dark-india-green',
+          footnote: 'Weekly breakdown for December',
+          colsClass: 'grid-cols-4',
+          bars: [
+            { label: 'Wk 1', pct: 68, active: false },
+            { label: 'Wk 2', pct: 84, active: false },
+            { label: 'Wk 3', pct: 56, active: false },
+            { label: 'Wk 4', pct: 92, active: true }
+          ],
+          categories: [
+            { name: 'Food & Dining', amount: '₹3,530', pct: 40, icon: 'restaurant', badgeBg: 'bg-light-primary-soft dark:bg-dark-primary-soft', badgeText: 'text-light-on-primary-soft dark:text-dark-on-primary-soft', barBg: 'bg-light-primary dark:bg-dark-primary' },
+            { name: 'Rent & Bills', amount: '₹2,470', pct: 28, icon: 'bolt', badgeBg: 'bg-light-saffron-soft dark:bg-dark-saffron-soft', badgeText: 'text-light-on-saffron-soft dark:text-dark-on-saffron-soft', barBg: 'bg-light-saffron dark:bg-dark-saffron' },
+            { name: 'Groceries', amount: '₹1,765', pct: 20, icon: 'shopping_basket', badgeBg: 'bg-light-primary-soft dark:bg-dark-primary-soft', badgeText: 'text-light-on-primary-soft dark:text-dark-on-primary-soft', barBg: 'bg-light-india-green dark:bg-dark-india-green' },
+            { name: 'Transport', amount: '₹1,060', pct: 12, icon: 'directions_bus', badgeBg: 'bg-light-surface-subtle dark:bg-dark-surface-subtle', badgeText: 'text-light-on-surface-subtle dark:text-dark-on-surface-subtle', barBg: 'bg-light-progress-amber dark:bg-dark-progress-amber' }
+          ]
+        },
+        yearly: {
+          caption: '2026 · Tracking since December',
+          total: '₹8,825',
+          change: 'First month tracked',
+          changeIcon: 'calendar_month',
+          changeTone: 'text-light-primary dark:text-dark-primary',
+          footnote: 'Monthly totals · Tracking since December',
+          colsClass: 'grid-cols-12',
+          bars: [
+            { label: 'J', pct: 6, active: false },
+            { label: 'F', pct: 6, active: false },
+            { label: 'M', pct: 6, active: false },
+            { label: 'A', pct: 6, active: false },
+            { label: 'M', pct: 6, active: false },
+            { label: 'J', pct: 6, active: false },
+            { label: 'J', pct: 6, active: false },
+            { label: 'A', pct: 6, active: false },
+            { label: 'S', pct: 6, active: false },
+            { label: 'O', pct: 6, active: false },
+            { label: 'N', pct: 6, active: false },
+            { label: 'D', pct: 92, active: true }
+          ],
+          categories: [
+            { name: 'Food & Dining', amount: '₹3,530', pct: 40, icon: 'restaurant', badgeBg: 'bg-light-primary-soft dark:bg-dark-primary-soft', badgeText: 'text-light-on-primary-soft dark:text-dark-on-primary-soft', barBg: 'bg-light-primary dark:bg-dark-primary' },
+            { name: 'Rent & Bills', amount: '₹2,470', pct: 28, icon: 'bolt', badgeBg: 'bg-light-saffron-soft dark:bg-dark-saffron-soft', badgeText: 'text-light-on-saffron-soft dark:text-dark-on-saffron-soft', barBg: 'bg-light-saffron dark:bg-dark-saffron' },
+            { name: 'Groceries', amount: '₹1,765', pct: 20, icon: 'shopping_basket', badgeBg: 'bg-light-primary-soft dark:bg-dark-primary-soft', badgeText: 'text-light-on-primary-soft dark:text-dark-on-primary-soft', barBg: 'bg-light-india-green dark:bg-dark-india-green' },
+            { name: 'Transport', amount: '₹1,060', pct: 12, icon: 'directions_bus', badgeBg: 'bg-light-surface-subtle dark:bg-dark-surface-subtle', badgeText: 'text-light-on-surface-subtle dark:text-dark-on-surface-subtle', barBg: 'bg-light-progress-amber dark:bg-dark-progress-amber' }
+          ]
+        }
+      };
+
+      const periodTabs = document.querySelectorAll('.period-tab');
+      const periodCaption = document.getElementById('period-caption');
+      const periodTotal = document.getElementById('period-total');
+      const donutCenterTotal = document.getElementById('donut-center-total');
+      const periodChange = document.getElementById('period-change');
+      const chartFootnote = document.getElementById('chart-footnote');
+      const barGrid = document.getElementById('bar-chart-grid');
+      const categoryList = document.getElementById('category-list');
+
+      const toggleBarBtn = document.getElementById('toggle-bar-btn');
+      const toggleDonutBtn = document.getElementById('toggle-donut-btn');
+      const barChartView = document.getElementById('bar-chart-view');
+      const donutChartView = document.getElementById('donut-chart-view');
+
+      const emptyToggle = document.getElementById('empty-state-toggle');
+      const emptyToggleLabel = document.getElementById('empty-toggle-label');
+      const insightsContent = document.getElementById('insights-content');
+      const insightsEmptyState = document.getElementById('insights-empty-state');
+
+      const activeTabClasses = ['bg-light-primary', 'dark:bg-dark-primary', 'text-light-on-primary', 'dark:text-dark-on-primary', 'shadow-sm'];
+      const idleTabClasses = ['text-light-on-surface-muted', 'dark:text-dark-on-surface-muted'];
+
+      function renderPeriod(key) {
+        const data = periodData[key] || periodData.monthly;
+        periodCaption.textContent = data.caption;
+        periodTotal.textContent = data.total;
+        donutCenterTotal.textContent = data.total;
+        chartFootnote.textContent = data.footnote;
+
+        periodChange.className = 'inline-flex items-center gap-xs font-label text-label-sm ' + data.changeTone;
+        periodChange.innerHTML =
+          '<span class="material-symbols-outlined text-body-sm" aria-hidden="true">' + data.changeIcon + '</span>' +
+          '<span data-design-text-token="label-sm">' + data.change + '</span>';
+
+        barGrid.className = 'grid ' + data.colsClass + ' gap-xs items-end h-40 pt-md px-xs border-b border-light-outline dark:border-dark-outline';
+        barGrid.innerHTML = data.bars.map((b) => {
+          const barColor = b.active
+            ? 'bg-light-primary dark:bg-dark-primary'
+            : (b.pct <= 10 ? 'bg-light-surface-subtle dark:bg-dark-surface-subtle' : 'bg-light-primary-soft dark:bg-dark-primary-soft');
+          const labelColor = b.active
+            ? 'text-light-primary dark:text-dark-primary font-label'
+            : 'text-light-on-surface-muted dark:text-dark-on-surface-muted font-body';
+          return (
+            '<div class="flex flex-col items-center justify-end gap-xs h-full">' +
+              '<div class="w-full max-w-8 rounded-t-sm ' + barColor + '" style="height: ' + b.pct + '%;"></div>' +
+              '<span class="' + labelColor + ' text-body-sm pb-xs" data-design-text-token="body-sm">' + b.label + '</span>' +
+            '</div>'
+          );
+        }).join('');
+
+        categoryList.innerHTML = data.categories.map((c) => {
+          return (
+            '<li class="flex items-center justify-between gap-md p-lg">' +
+              '<div class="flex items-center gap-md min-w-0 flex-1">' +
+                '<div class="w-10 h-10 rounded-md ' + c.badgeBg + ' ' + c.badgeText + ' flex items-center justify-center shrink-0">' +
+                  '<span class="material-symbols-outlined text-title-md" aria-hidden="true">' + c.icon + '</span>' +
+                '</div>' +
+                '<div class="flex flex-col gap-xs min-w-0 flex-1">' +
+                  '<div class="flex items-center justify-between gap-sm">' +
+                    '<span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">' + c.name + '</span>' +
+                    '<span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums shrink-0" data-design-text-token="title-md">' + c.amount + '</span>' +
+                  '</div>' +
+                  '<div class="flex items-center gap-sm">' +
+                    '<div class="flex-1 h-2 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle overflow-hidden">' +
+                      '<div class="h-full rounded-full ' + c.barBg + '" style="width: ' + c.pct + '%;"></div>' +
+                    '</div>' +
+                    '<span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums shrink-0" data-design-text-token="body-sm">' + c.pct + '%</span>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+            '</li>'
+          );
+        }).join('');
+      }
+
+      periodTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          periodTabs.forEach((t) => {
+            t.setAttribute('aria-selected', 'false');
+            t.classList.remove(...activeTabClasses);
+            t.classList.add(...idleTabClasses);
+          });
+          tab.setAttribute('aria-selected', 'true');
+          tab.classList.remove(...idleTabClasses);
+          tab.classList.add(...activeTabClasses);
+          renderPeriod(tab.getAttribute('data-period'));
+        });
+      });
+
+      toggleBarBtn.addEventListener('click', () => {
+        toggleBarBtn.setAttribute('aria-pressed', 'true');
+        toggleDonutBtn.setAttribute('aria-pressed', 'false');
+        toggleBarBtn.classList.add(...activeTabClasses);
+        toggleBarBtn.classList.remove(...idleTabClasses);
+        toggleDonutBtn.classList.remove(...activeTabClasses);
+        toggleDonutBtn.classList.add(...idleTabClasses);
+        barChartView.hidden = false;
+        donutChartView.hidden = true;
+      });
+
+      toggleDonutBtn.addEventListener('click', () => {
+        toggleDonutBtn.setAttribute('aria-pressed', 'true');
+        toggleBarBtn.setAttribute('aria-pressed', 'false');
+        toggleDonutBtn.classList.add(...activeTabClasses);
+        toggleDonutBtn.classList.remove(...idleTabClasses);
+        toggleBarBtn.classList.remove(...activeTabClasses);
+        toggleBarBtn.classList.add(...idleTabClasses);
+        donutChartView.hidden = false;
+        barChartView.hidden = true;
+      });
+
+      let showEmpty = false;
+      emptyToggle.addEventListener('click', () => {
+        showEmpty = !showEmpty;
+        emptyToggle.setAttribute('aria-pressed', String(showEmpty));
+        insightsContent.hidden = showEmpty;
+        insightsEmptyState.hidden = !showEmpty;
+        emptyToggleLabel.textContent = showEmpty ? 'Show data' : 'Empty state';
+      });
+
+      renderPeriod('monthly');
+    })();
+  </script>
+
+
+</body></html>

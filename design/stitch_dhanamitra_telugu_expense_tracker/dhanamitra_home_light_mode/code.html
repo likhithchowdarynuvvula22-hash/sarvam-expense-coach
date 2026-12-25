@@ -1,0 +1,1035 @@
+<!DOCTYPE html><html lang="te"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" id="theme-color-meta" content="#F8FAF9">
+  <title>DhanaMitra (ధనమిత్ర) — Home (Light Mode)</title>
+  <script>
+    (function () {
+      var pref = 'light';
+      var root = document.documentElement;
+      root.classList.remove('dark');
+      root.setAttribute('data-theme-pref', pref);
+      var meta = document.getElementById('theme-color-meta');
+      if (meta) meta.setAttribute('content', '#F8FAF9');
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#065F46',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-soft': '#E9F3EC',
+        'light-on-primary-soft': '#065F46',
+        'light-saffron': '#FF9933',
+        'light-on-saffron': '#2E1500',
+        'light-saffron-soft': '#FFEEE2',
+        'light-on-saffron-soft': '#4C2700',
+        'light-india-green': '#138808',
+        'light-on-india-green': '#FFFFFF',
+        'light-surface': '#F8FAF9',
+        'light-on-surface': '#141E19',
+        'light-on-surface-muted': '#57615B',
+        'light-surface-card': '#FFFFFF',
+        'light-on-surface-card': '#141E19',
+        'light-surface-subtle': '#EFF1F0',
+        'light-on-surface-subtle': '#3F4944',
+        'light-outline': '#DAE5DE',
+        'light-outline-strong': '#BEC9C2',
+        'light-progress-amber': '#D97706',
+        'light-progress-coral': '#E05A47',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-soft': '#FFEDEA',
+        'light-on-error-soft': '#93000A',
+        'light-ink-green': '#071A12',
+        'light-on-ink-green': '#FFFFFF',
+        'light-ink-green-muted': '#B8D4C5',
+        'dark-primary': '#34C759',
+        'dark-on-primary': '#071A12',
+        'dark-primary-soft': '#143828',
+        'dark-on-primary-soft': '#A7F3D0',
+        'dark-saffron': '#FFA94D',
+        'dark-on-saffron': '#071A12',
+        'dark-saffron-soft': '#2D2111',
+        'dark-on-saffron-soft': '#FFD199',
+        'dark-india-green': '#34C759',
+        'dark-on-india-green': '#071A12',
+        'dark-surface': '#071A12',
+        'dark-on-surface': '#F4F7F5',
+        'dark-on-surface-muted': '#A7BBB0',
+        'dark-surface-card': '#0F261C',
+        'dark-on-surface-card': '#F4F7F5',
+        'dark-surface-subtle': '#163024',
+        'dark-on-surface-subtle': '#D1E0D8',
+        'dark-outline': '#1F3D2F',
+        'dark-outline-strong': '#2D5442',
+        'dark-progress-amber': '#FFA94D',
+        'dark-progress-coral': '#FF7A6B',
+        'dark-error': '#FF7A6B',
+        'dark-on-error': '#071A12',
+        'dark-error-soft': '#3B1816',
+        'dark-on-error-soft': '#FFB4AB',
+        'dark-ink-green': '#071A12',
+        'dark-on-ink-green': '#F4F7F5',
+        'dark-ink-green-muted': '#A7BBB0',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'telugu': ['"Noto Sans Telugu"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'telugu-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'telugu-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '120ms',
+        'voice-press': '180ms',
+        'card-enter': '240ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'voice-press': '0ms',
+        'card-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'ease-out',
+        'voice-press': 'cubic-bezier(0.2, 0, 0, 1)',
+        'card-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    :root {
+      --dm-surface: #F8FAF9;
+      --dm-glow-saffron: rgba(255, 153, 51, 0.16);
+      --dm-glow-green: rgba(19, 136, 8, 0.11);
+      --dm-rangoli-saffron: rgba(255, 153, 51, 0.22);
+      --dm-rangoli-green: rgba(19, 136, 8, 0.14);
+      --dm-saffron: #FF9933;
+      --dm-white: #FFFFFF;
+      --dm-green: #138808;
+      --dm-amber: #D97706;
+      --dm-coral: #E05A47;
+      --dm-ring-shadow-a: rgba(255, 153, 51, 0.28);
+      --dm-ring-shadow-b: rgba(19, 136, 8, 0.20);
+      --dm-aurora-saffron: rgba(255, 153, 51, 0.78);
+      --dm-aurora-saffron-mid: rgba(255, 153, 51, 0.25);
+      --dm-aurora-white: rgba(255, 255, 255, 0.55);
+      --dm-aurora-white-mid: rgba(255, 255, 255, 0.16);
+      --dm-aurora-green: rgba(19, 136, 8, 0.82);
+      --dm-aurora-green-mid: rgba(19, 136, 8, 0.28);
+    }
+
+    html.dark {
+      --dm-surface: #071A12;
+      --dm-glow-saffron: rgba(255, 169, 77, 0.09);
+      --dm-glow-green: rgba(52, 199, 89, 0.08);
+      --dm-rangoli-saffron: rgba(255, 169, 77, 0.16);
+      --dm-rangoli-green: rgba(52, 199, 89, 0.12);
+      --dm-saffron: #FFA94D;
+      --dm-white: #F4F7F5;
+      --dm-green: #34C759;
+      --dm-amber: #FFA94D;
+      --dm-coral: #FF7A6B;
+      --dm-ring-shadow-a: rgba(255, 169, 77, 0.32);
+      --dm-ring-shadow-b: rgba(52, 199, 89, 0.26);
+      --dm-aurora-saffron: rgba(255, 169, 77, 0.94);
+      --dm-aurora-saffron-mid: rgba(255, 169, 77, 0.36);
+      --dm-aurora-white: rgba(244, 247, 245, 0.72);
+      --dm-aurora-white-mid: rgba(244, 247, 245, 0.24);
+      --dm-aurora-green: rgba(52, 199, 89, 0.95);
+      --dm-aurora-green-mid: rgba(52, 199, 89, 0.38);
+    }
+
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', sans-serif;
+    }
+
+    /* Warm festive morning / calm night ambient light */
+    .festive-canvas-bg {
+      background-color: var(--dm-surface);
+      background-image:
+        radial-gradient(110% 340px at 50% -40px, var(--dm-glow-saffron) 0%, transparent 75%),
+        radial-gradient(110% 300px at 50% 105%, var(--dm-glow-green) 0%, transparent 72%);
+    }
+
+    /* Faint rangoli dot pattern behind the header only */
+    .rangoli-header-bg {
+      background-image:
+        radial-gradient(circle, var(--dm-rangoli-saffron) 1.5px, transparent 1.5px),
+        radial-gradient(circle, var(--dm-rangoli-green) 1px, transparent 1px);
+      background-size: 22px 22px;
+      background-position: 0 0, 11px 11px;
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+      mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+    }
+
+    /* Saffron-White-Green tri-color ring around the hero microphone */
+    .tricolor-mic-ring {
+      background: conic-gradient(
+        from 210deg,
+        var(--dm-saffron) 0deg 120deg,
+        var(--dm-white) 120deg 225deg,
+        var(--dm-green) 225deg 345deg,
+        var(--dm-saffron) 345deg 360deg
+      );
+      box-shadow:
+        0 10px 28px -6px var(--dm-ring-shadow-a),
+        0 8px 22px -6px var(--dm-ring-shadow-b);
+    }
+
+    /* Budget progress bar: green -> amber -> coral near the limit */
+    .budget-progress-gradient {
+      background: linear-gradient(90deg, var(--dm-green) 0%, var(--dm-amber) 62%, var(--dm-coral) 100%);
+    }
+
+    /* Gentle listening pulse when active */
+    @keyframes mic-pulse {
+      0%, 100% { transform: scale(1); opacity: 0.55; }
+      50% { transform: scale(1.1); opacity: 0.18; }
+    }
+    .mic-listening-halo {
+      animation: mic-pulse 1.5s ease-in-out infinite;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Living tri-color aurora blooming from bottom edge in Listening state */
+    @keyframes aurora-bloom-saffron {
+      0%, 100% { transform: translateY(12%) scaleY(0.92) scaleX(1); opacity: 0.78; }
+      50% { transform: translateY(-6%) scaleY(1.14) scaleX(1.06); opacity: 0.96; }
+    }
+    @keyframes aurora-bloom-white {
+      0%, 100% { transform: translateY(16%) scaleY(0.88); opacity: 0.48; }
+      50% { transform: translateY(-4%) scaleY(1.12); opacity: 0.76; }
+    }
+    @keyframes aurora-bloom-green {
+      0%, 100% { transform: translateY(10%) scaleY(0.95) scaleX(1.04); opacity: 0.80; }
+      50% { transform: translateY(-8%) scaleY(1.18) scaleX(0.96); opacity: 0.98; }
+    }
+    .aurora-ribbon-saffron {
+      background: radial-gradient(ellipse 85% 65% at 22% 100%, var(--dm-aurora-saffron) 0%, var(--dm-aurora-saffron-mid) 52%, transparent 78%);
+      filter: blur(22px);
+      animation: aurora-bloom-saffron 3.4s ease-in-out infinite;
+      transform-origin: bottom center;
+    }
+    .aurora-ribbon-white {
+      background: radial-gradient(ellipse 75% 58% at 50% 100%, var(--dm-aurora-white) 0%, var(--dm-aurora-white-mid) 50%, transparent 76%);
+      filter: blur(24px);
+      animation: aurora-bloom-white 2.8s ease-in-out infinite 0.4s;
+      transform-origin: bottom center;
+    }
+    .aurora-ribbon-green {
+      background: radial-gradient(ellipse 85% 68% at 78% 100%, var(--dm-aurora-green) 0%, var(--dm-aurora-green-mid) 54%, transparent 80%);
+      filter: blur(22px);
+      animation: aurora-bloom-green 3.8s ease-in-out infinite 0.8s;
+      transform-origin: bottom center;
+    }
+
+    /* Gathered tri-color ribbon at top of Coach Reply receipt card */
+    .tricolor-receipt-bar {
+      background: linear-gradient(90deg, var(--dm-saffron) 0%, var(--dm-white) 50%, var(--dm-green) 100%);
+    }
+
+    /* Waveform playback animation */
+    @keyframes wave-bounce {
+      0%, 100% { transform: scaleY(0.5); }
+      50% { transform: scaleY(1.15); }
+    }
+    .is-playing .waveform-bar {
+      animation: wave-bounce 0.75s ease-in-out infinite;
+      transform-origin: center;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="festive-canvas-bg min-h-[884px] w-full max-w-md mx-auto relative flex flex-col pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- 1. Header with faint rangoli dot pattern behind it only -->
+    <header class="relative px-page-margin pt-xl pb-lg overflow-visible">
+      <div class="rangoli-header-bg absolute inset-0 pointer-events-none" aria-hidden="true"></div>
+
+      <div class="relative z-20 flex flex-col gap-md">
+        <div class="flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-md min-w-0">
+            <div class="w-10 h-10 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shadow-sm shrink-0">
+              <span class="material-symbols-outlined text-headline-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">savings</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <div class="flex items-baseline gap-sm flex-wrap">
+                <h1 class="font-headline text-headline-lg text-light-primary dark:text-dark-primary min-w-0" data-design-text-token="headline-lg">DhanaMitra</h1>
+                <span class="font-telugu text-title-md text-light-on-saffron-soft dark:text-dark-on-saffron-soft" data-design-text-token="title-md">ధనమిత్ర</span>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Your Voice Savings Friend</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-xs shrink-0">
+            <span class="inline-flex items-center gap-xs rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-sm py-xs font-label text-label-sm text-light-primary dark:text-dark-primary shadow-sm" data-design-text-token="label-sm">
+              <span class="material-symbols-outlined text-body-md text-light-india-green dark:text-dark-india-green" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">wb_sunny</span>
+              <span data-design-text-token="label-sm">Shubhodayam</span>
+            </span>
+
+            <!-- Theme Toggle (Light / Dark / System) -->
+            <div class="relative" id="theme-menu-wrapper">
+              <button id="theme-toggle-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Theme mode" class="w-9 h-9 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface flex items-center justify-center shadow-sm transition-colors duration-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span id="theme-toggle-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">contrast</span>
+              </button>
+
+              <div id="theme-popover" hidden role="menu" aria-label="Choose theme" class="absolute right-0 mt-xs w-40 rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline shadow-lg p-xs z-50 flex flex-col gap-xs">
+                <button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="light" class="theme-choice-btn w-full flex items-center justify-between gap-sm rounded-lg px-md py-sm font-label text-label-sm text-light-on-surface-card dark:text-dark-on-surface-card hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors">
+                  <span class="inline-flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">light_mode</span>
+                    <span>Light</span>
+                  </span>
+                  <span class="theme-check material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary opacity-0" aria-hidden="true">check</span>
+                </button>
+                <button type="button" role="menuitemradio" aria-checked="false" data-theme-choice="dark" class="theme-choice-btn w-full flex items-center justify-between gap-sm rounded-lg px-md py-sm font-label text-label-sm text-light-on-surface-card dark:text-dark-on-surface-card hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors">
+                  <span class="inline-flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">dark_mode</span>
+                    <span>Dark</span>
+                  </span>
+                  <span class="theme-check material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary opacity-0" aria-hidden="true">check</span>
+                </button>
+                <button type="button" role="menuitemradio" aria-checked="true" data-theme-choice="system" class="theme-choice-btn w-full flex items-center justify-between gap-sm rounded-lg px-md py-sm font-label text-label-sm text-light-on-surface-card dark:text-dark-on-surface-card hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors">
+                  <span class="inline-flex items-center gap-sm">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">desktop_windows</span>
+                    <span>System</span>
+                  </span>
+                  <span class="theme-check material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary" aria-hidden="true">check</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Language Pills -->
+        <div class="flex items-center gap-sm overflow-x-auto no-scrollbar py-xs" role="group" aria-label="Choose voice language">
+          <button data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" data-lang="te" aria-pressed="true" type="button" class="lang-pill inline-flex items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-md py-xs font-telugu text-telugu-sm shadow-sm shrink-0 transition-colors duration-tap-feedback ease-tap-feedback focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="telugu-sm">తెలుగు</span>
+          </button>
+
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" data-lang="hi" aria-pressed="false" type="button" class="lang-pill inline-flex items-center justify-center rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle border border-light-outline dark:border-dark-outline px-md py-xs font-label text-label-sm shrink-0 transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="label-sm">हिंदी</span>
+          </button>
+
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" data-lang="en" aria-pressed="false" type="button" class="lang-pill inline-flex items-center justify-center rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle border border-light-outline dark:border-dark-outline px-md py-xs font-label text-label-sm shrink-0 transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="label-sm">English</span>
+          </button>
+
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" data-lang="ta" aria-pressed="false" type="button" class="lang-pill inline-flex items-center justify-center rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle border border-light-outline dark:border-dark-outline px-md py-xs font-label text-label-sm shrink-0 transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="label-sm">தமிழ்</span>
+          </button>
+
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" data-lang="kn" aria-pressed="false" type="button" class="lang-pill inline-flex items-center justify-center rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle border border-light-outline dark:border-dark-outline px-md py-xs font-label text-label-sm shrink-0 transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="label-sm">ಕನ್ನಡ</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="px-page-margin flex flex-col gap-lg">
+
+      <!-- 2. Budget Card -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full rounded-xl bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card border border-light-outline dark:border-dark-outline p-lg shadow-sm flex flex-col gap-md">
+        <header class="flex items-center justify-between gap-sm">
+          <div>
+            <h2 class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">Monthly Budget</h2>
+            <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">December · Everyday + Essentials</p>
+          </div>
+          <span class="inline-flex items-center gap-xs rounded-full bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft px-md py-xs font-label text-label-sm shrink-0" data-design-text-token="label-sm">
+            <span class="material-symbols-outlined text-body-sm text-light-india-green dark:text-dark-india-green" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="label-sm">35% used</span>
+          </span>
+        </header>
+
+        <div class="flex items-baseline justify-between gap-sm flex-wrap">
+          <div class="flex flex-col">
+            <span id="budget-left-amount" class="font-display text-display-lg-mobile text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="display-lg-mobile">₹16,175</span>
+            <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">left this month</span>
+          </div>
+          <div class="text-right flex flex-col items-end">
+            <span id="budget-spent-summary" class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums" data-design-text-token="title-md">₹8,825 spent</span>
+            <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums" data-design-text-token="body-sm">of ₹25,000</span>
+          </div>
+        </div>
+
+        <!-- Progress Bar: green, then amber, then coral near the limit -->
+        <div class="flex flex-col gap-xs">
+          <div class="relative w-full h-3 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle overflow-hidden" role="progressbar" aria-valuenow="8825" aria-valuemin="0" aria-valuemax="25000" aria-label="Monthly budget spent">
+            <div id="budget-progress-fill" class="h-full rounded-full budget-progress-gradient transition-all duration-card-enter" style="width: 35.3%;"></div>
+          </div>
+          <div class="flex items-center justify-between text-light-on-surface-muted dark:text-dark-on-surface-muted">
+            <span class="font-body text-body-sm inline-flex items-center gap-xs" data-design-text-token="body-sm">
+              <span class="w-2 h-2 rounded-full bg-light-india-green dark:bg-dark-india-green inline-block" aria-hidden="true"></span>
+              Safe
+            </span>
+            <span class="font-body text-body-sm inline-flex items-center gap-xs" data-design-text-token="body-sm">
+              <span class="w-2 h-2 rounded-full bg-light-progress-amber dark:bg-dark-progress-amber inline-block" aria-hidden="true"></span>
+              Watch
+            </span>
+            <span class="font-body text-body-sm inline-flex items-center gap-xs" data-design-text-token="body-sm">
+              <span class="w-2 h-2 rounded-full bg-light-progress-coral dark:bg-dark-progress-coral inline-block" aria-hidden="true"></span>
+              Near limit
+            </span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 3. Hero: Large round microphone button with saffron-white-green ring -->
+      <section class="flex flex-col items-center text-center gap-md py-md" aria-label="Voice expense logger">
+        <div class="relative flex items-center justify-center">
+          <div id="mic-halo" class="hidden absolute w-32 h-32 rounded-full bg-light-saffron-soft dark:bg-dark-saffron-soft mic-listening-halo" aria-hidden="true"></div>
+
+          <!-- Tri-color outer ring (saffron - white - green) -->
+          <div class="tricolor-mic-ring p-xs rounded-full">
+            <div class="bg-light-surface-card dark:bg-dark-surface-card p-xs rounded-full">
+              <button id="voice-mic-btn" type="button" aria-label="Hold or tap to record expense by voice" class="w-24 h-24 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex flex-col items-center justify-center gap-xs shadow-md transition-transform duration-voice-press ease-voice-press hover:opacity-95 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-light-saffron dark:focus-visible:ring-dark-saffron">
+                <span id="voice-mic-icon" class="material-symbols-outlined text-display-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">mic</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-xs">
+          <p id="voice-prompt-label" class="font-title text-title-md text-light-primary dark:text-dark-primary" data-design-text-token="title-md">Hold or tap to record</p>
+          <p id="voice-sub-label" class="font-telugu text-telugu-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="telugu-sm">మీ ఖర్చును తెలుగులో చెప్పండి — నేను రాసుకుంటాను</p>
+        </div>
+
+        <!-- Sample phrase chips -->
+        <div class="flex flex-wrap items-center justify-center gap-sm pt-xs">
+          <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" data-sample-title="Swiggy Biryani" data-sample-amount="340" data-sample-cat="Food &amp; Dining" data-sample-icon="restaurant" type="button" class="sample-phrase-chip inline-flex items-center gap-xs rounded-full bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft border border-light-outline dark:border-dark-outline px-md py-sm font-telugu text-telugu-sm text-left transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-saffron dark:hover:bg-dark-saffron hover:text-light-on-saffron dark:hover:text-dark-on-saffron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span class="material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">graphic_eq</span>
+            <span data-design-text-token="telugu-sm">&#34;స్విగ్గీలో 340 రూపాయలకు బిర్యానీ ఆర్డర్ చేశాను&#34;</span>
+          </button>
+
+          <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" data-sample-title="Auto Ride" data-sample-amount="80" data-sample-cat="Transport" data-sample-icon="directions_car" type="button" class="sample-phrase-chip inline-flex items-center gap-xs rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle border border-light-outline dark:border-dark-outline px-md py-sm font-telugu text-telugu-sm transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span class="material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">mic_none</span>
+            <span data-design-text-token="telugu-sm">&#34;ఆటోకు ₹80 ఇచ్చాను&#34;</span>
+          </button>
+
+          <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" data-sample-title="Fresh Vegetables" data-sample-amount="120" data-sample-cat="Groceries" data-sample-icon="shopping_basket" type="button" class="sample-phrase-chip inline-flex items-center gap-xs rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-subtle dark:text-dark-on-surface-subtle border border-light-outline dark:border-dark-outline px-md py-sm font-label text-label-sm transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-on-primary-soft dark:hover:text-dark-on-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span class="material-symbols-outlined text-body-md text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">mic_none</span>
+            <span data-design-text-token="label-sm">&#34;Vegetables ₹120&#34;</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 4. "Today" Card -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full rounded-xl bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card border border-light-outline dark:border-dark-outline p-lg shadow-sm flex flex-col gap-md">
+        <header class="flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm">
+            <span class="w-8 h-8 rounded-md bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">today</span>
+            </span>
+            <h2 class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">Today</h2>
+          </div>
+          <span id="today-saved-badge" class="inline-flex items-center gap-xs rounded-full bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft px-md py-xs font-label text-label-sm tabular-nums" data-design-text-token="label-sm">
+            <span class="material-symbols-outlined text-body-sm text-light-india-green dark:text-dark-india-green" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">trending_up</span>
+            <span data-design-text-token="label-sm">₹250 saved</span>
+          </span>
+        </header>
+
+        <div class="grid grid-cols-2 gap-md items-stretch">
+          <div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-md flex flex-col gap-xs">
+            <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Everyday spend</span>
+            <span id="today-spend-amount" class="font-headline text-headline-lg text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums" data-design-text-token="headline-lg">₹250</span>
+            <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums" data-design-text-token="body-sm">of ₹500 limit</span>
+          </div>
+
+          <div class="rounded-lg bg-light-primary-soft dark:bg-dark-primary-soft p-md flex flex-col gap-xs">
+            <span class="font-body text-body-sm text-light-on-primary-soft dark:text-dark-on-primary-soft" data-design-text-token="body-sm">Saved today</span>
+            <span id="today-saved-amount" class="font-headline text-headline-lg text-light-primary dark:text-dark-primary tabular-nums" data-design-text-token="headline-lg">₹250</span>
+            <span class="font-body text-body-sm text-light-on-primary-soft dark:text-dark-on-primary-soft" data-design-text-token="body-sm">Halfway under limit</span>
+          </div>
+        </div>
+
+        <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted flex items-center gap-xs" data-design-text-token="body-sm">
+          <span class="material-symbols-outlined text-body-md text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0" aria-hidden="true">info</span>
+          <span data-design-text-token="body-sm">Rent and bills are counted separately.</span>
+        </p>
+      </article>
+
+      <!-- 5. Recent Transactions with category icons and delete buttons -->
+      <section class="flex flex-col gap-md" aria-label="Recent transactions">
+        <div class="flex items-center justify-between">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Recent transactions</h2>
+          <span id="tx-count-label" class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums" data-design-text-token="body-sm">4 entries</span>
+        </div>
+
+        <!-- COMPONENT: list-trailing-action -->
+        <ul id="transactions-list" data-component-id="list-trailing-action" data-component-type="list" data-component-variant="with-trailing-action" class="divide-y divide-light-outline dark:divide-dark-outline rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline shadow-sm">
+          <li class="tx-row flex items-center justify-between gap-md p-lg" data-amount="140">
+            <div class="flex items-center gap-md min-w-0">
+              <div class="w-10 h-10 rounded-md bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">local_cafe</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">Filter Coffee &amp; Tiffin</span>
+                <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Food &amp; Dining · Today, 8:40 AM</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-sm shrink-0">
+              <span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums" data-design-text-token="title-md">₹140</span>
+              <button type="button" aria-label="Delete Filter Coffee and Tiffin" class="delete-tx-btn inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-muted dark:text-dark-on-surface-muted transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-error-soft dark:hover:bg-dark-error-soft hover:text-light-on-error-soft dark:hover:text-dark-on-error-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="material-symbols-outlined text-body-md" aria-hidden="true">delete_outline</span>
+              </button>
+            </div>
+          </li>
+
+          <li class="tx-row flex items-center justify-between gap-md p-lg" data-amount="110">
+            <div class="flex items-center gap-md min-w-0">
+              <div class="w-10 h-10 rounded-md bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_basket</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">Rythu Bazaar Vegetables</span>
+                <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Groceries · Today, 7:15 AM</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-sm shrink-0">
+              <span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums" data-design-text-token="title-md">₹110</span>
+              <button type="button" aria-label="Delete Rythu Bazaar Vegetables" class="delete-tx-btn inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-muted dark:text-dark-on-surface-muted transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-error-soft dark:hover:bg-dark-error-soft hover:text-light-on-error-soft dark:hover:text-dark-on-error-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="material-symbols-outlined text-body-md" aria-hidden="true">delete_outline</span>
+              </button>
+            </div>
+          </li>
+
+          <li class="tx-row flex items-center justify-between gap-md p-lg" data-amount="450">
+            <div class="flex items-center gap-md min-w-0">
+              <div class="w-10 h-10 rounded-md bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-subtle dark:text-dark-on-surface-subtle flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">directions_bus</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">Metro Card Top-up</span>
+                <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Transport · Yesterday</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-sm shrink-0">
+              <span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums" data-design-text-token="title-md">₹450</span>
+              <button type="button" aria-label="Delete Metro Card Top-up" class="delete-tx-btn inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-muted dark:text-dark-on-surface-muted transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-error-soft dark:hover:bg-dark-error-soft hover:text-light-on-error-soft dark:hover:text-dark-on-error-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="material-symbols-outlined text-body-md" aria-hidden="true">delete_outline</span>
+              </button>
+            </div>
+          </li>
+
+          <li class="tx-row flex items-center justify-between gap-md p-lg" data-amount="1250">
+            <div class="flex items-center gap-md min-w-0">
+              <div class="w-10 h-10 rounded-md bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">bolt</span>
+              </div>
+              <div class="flex flex-col min-w-0">
+                <span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">Electricity Bill (TSSPDCL)</span>
+                <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Bills · Counted separately</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-sm shrink-0">
+              <span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums" data-design-text-token="title-md">₹1,250</span>
+              <button type="button" aria-label="Delete Electricity Bill" class="delete-tx-btn inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-muted dark:text-dark-on-surface-muted transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-error-soft dark:hover:bg-dark-error-soft hover:text-light-on-error-soft dark:hover:text-dark-on-error-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+                <span class="material-symbols-outlined text-body-md" aria-hidden="true">delete_outline</span>
+              </button>
+            </div>
+          </li>
+        </ul>
+
+        <!-- Empty Transactions State (shown if all deleted) -->
+        <div id="tx-empty-state" hidden class="rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-lg text-center flex flex-col items-center gap-xs shadow-sm">
+          <span class="material-symbols-outlined text-headline-lg text-light-primary dark:text-dark-primary" aria-hidden="true">receipt_long</span>
+          <p class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">No recent transactions</p>
+          <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Tap the mic above to log your next expense.</p>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Navigation: Home, Insights, Check-in -->
+    <nav aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-light-surface-card dark:bg-dark-surface-card border-t border-light-outline dark:border-dark-outline px-xl py-sm shadow-sm">
+      <ul class="grid grid-cols-3 items-center">
+        <li>
+          <a href="#home" aria-current="page" class="flex flex-col items-center justify-center gap-xs py-xs text-light-primary dark:text-dark-primary font-label text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded-md">
+            <span class="px-lg py-xs rounded-full bg-light-primary-soft dark:bg-dark-primary-soft flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+            </span>
+            <span data-design-text-token="label-sm">Home</span>
+          </a>
+        </li>
+        <li>
+          <a href="../insights/DhanaMitraInsights.html" class="flex flex-col items-center justify-center gap-xs py-xs text-light-on-surface-muted dark:text-dark-on-surface-muted font-label text-label-sm transition-colors duration-tap-feedback hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded-md">
+            <span class="px-lg py-xs rounded-full flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">insights</span>
+            </span>
+            <span data-design-text-token="label-sm">Insights</span>
+          </a>
+        </li>
+        <li>
+          <a href="../checkin/DhanaMitraCheckInDaily.html" class="flex flex-col items-center justify-center gap-xs py-xs text-light-on-surface-muted dark:text-dark-on-surface-muted font-label text-label-sm transition-colors duration-tap-feedback hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded-md">
+            <span class="px-lg py-xs rounded-full flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">event_available</span>
+            </span>
+            <span data-design-text-token="label-sm">Check-in</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <!-- Full-screen Listening Overlay (#071A12 deep ink green + flowing saffron-white-green aurora) -->
+  <div id="listening-overlay" hidden role="dialog" aria-modal="true" aria-label="Listening for voice expense" class="fixed inset-0 z-40 bg-light-ink-green dark:bg-dark-ink-green text-light-on-ink-green dark:text-dark-on-ink-green flex flex-col justify-between max-w-md mx-auto overflow-hidden">
+    <!-- Flowing ribbons of light in saffron, white, and green blooming up from the bottom edge -->
+    <div id="aurora-stage" class="absolute inset-x-0 bottom-0 h-80 pointer-events-none overflow-hidden transition-transform duration-300" aria-hidden="true">
+      <div class="aurora-ribbon-saffron absolute -bottom-10 -left-12 w-72 h-72 rounded-full"></div>
+      <div class="aurora-ribbon-white absolute -bottom-12 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full"></div>
+      <div class="aurora-ribbon-green absolute -bottom-10 -right-12 w-72 h-72 rounded-full"></div>
+    </div>
+
+    <!-- Top Bar -->
+    <header class="relative z-10 flex items-center justify-between px-xl pt-xl">
+      <span class="inline-flex items-center gap-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-md py-xs font-label text-label-sm">
+        <span class="w-2 h-2 rounded-full bg-light-saffron dark:bg-dark-ink-green inline-block" aria-hidden="true"></span>
+        <span id="listening-lang-badge" data-design-text-token="label-sm">Listening · తెలుగు</span>
+      </span>
+      <button id="listening-cancel-btn" type="button" aria-label="Cancel listening" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary transition-colors duration-tap-feedback hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-saffron dark:focus-visible:ring-dark-saffron">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+      </button>
+    </header>
+
+    <!-- Center Live Telugu Transcript -->
+    <div class="relative z-10 px-xl flex flex-col items-center text-center gap-md my-auto">
+      <span class="font-label text-label-sm text-light-ink-green-muted dark:text-dark-ink-green-muted uppercase tracking-wider" data-design-text-token="label-sm">Live transcript</span>
+      <p id="live-transcript-text" class="font-telugu text-display-lg-mobile text-light-on-ink-green dark:text-dark-on-ink-green text-balance leading-snug" data-design-text-token="display-lg-mobile">
+        &#34;స్విగ్గీలో 340 రూపాయలకు బిర్యానీ ఆర్డర్ చేశాను&#34;
+      </p>
+      <p class="font-body text-body-sm text-light-ink-green-muted dark:text-dark-ink-green-muted" data-design-text-token="body-sm">
+        Speak naturally — aurora settles when you pause
+      </p>
+    </div>
+
+    <!-- Bottom Stop Button -->
+    <footer class="relative z-10 flex flex-col items-center gap-md pb-2xl pt-lg px-xl">
+      <button id="listening-stop-btn" type="button" aria-label="Stop recording and review expense" class="tricolor-mic-ring p-xs rounded-full transition-transform duration-voice-press active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-light-saffron dark:focus-visible:ring-dark-saffron">
+        <span class="w-16 h-16 rounded-full bg-light-surface-card dark:bg-dark-surface-card text-light-primary dark:text-dark-primary flex items-center justify-center shadow-lg">
+          <span class="material-symbols-outlined text-headline-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">stop</span>
+        </span>
+      </button>
+      <span class="font-label text-label-sm text-light-on-ink-green dark:text-dark-on-ink-green" data-design-text-token="label-sm">Tap to stop</span>
+    </footer>
+  </div>
+
+  <!-- Full-screen Coach Reply Overlay (gathered colours into receipt-style card) -->
+  <div id="coach-reply-overlay" hidden role="dialog" aria-modal="true" aria-label="DhanaMitra coach reply receipt" class="fixed inset-0 z-40 bg-light-ink-green dark:bg-dark-ink-green text-light-on-ink-green dark:text-dark-on-ink-green flex flex-col justify-center px-page-margin py-xl max-w-md mx-auto overflow-hidden">
+    <!-- Soft gathered glow behind receipt card -->
+    <div class="absolute inset-x-0 top-1/2 -translate-y-1/2 h-96 pointer-events-none opacity-45" aria-hidden="true">
+      <div class="aurora-ribbon-saffron absolute top-0 left-4 w-56 h-56 rounded-full"></div>
+      <div class="aurora-ribbon-green absolute bottom-0 right-4 w-56 h-56 rounded-full"></div>
+    </div>
+
+    <!-- Receipt-Style Card -->
+    <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="relative z-10 w-full rounded-xl bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card border border-light-outline dark:border-dark-outline shadow-xl overflow-hidden flex flex-col">
+      <!-- Gathered tri-color ribbon accent -->
+      <div class="tricolor-receipt-bar h-1.5 w-full" aria-hidden="true"></div>
+
+      <div class="p-lg flex flex-col gap-md">
+        <!-- Card Header -->
+        <header class="flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm">
+            <span class="w-8 h-8 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">receipt_long</span>
+            </span>
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">DhanaMitra Receipt</h2>
+              <p class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">Ready to log</p>
+            </div>
+          </div>
+          <button id="coach-close-btn" type="button" aria-label="Close receipt" class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-muted dark:text-dark-on-surface-muted hover:bg-light-error-soft dark:hover:bg-dark-error-soft hover:text-light-on-error-soft dark:hover:text-dark-on-error-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">close</span>
+          </button>
+        </header>
+
+        <!-- Spoken Transcript -->
+        <div class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-md">
+          <p id="coach-transcript-text" class="font-telugu text-telugu-md text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="telugu-md">
+            &#34;స్విగ్గీలో 340 రూపాయలకు బిర్యానీ ఆర్డర్ చేశాను&#34;
+          </p>
+        </div>
+
+        <!-- Badges: Amount, Merchant, Category, Date -->
+        <div class="grid grid-cols-2 gap-sm">
+          <div class="rounded-md bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft p-sm flex flex-col gap-xs">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Amount</span>
+            <span id="coach-badge-amount" class="font-headline text-headline-lg tabular-nums" data-design-text-token="headline-lg">₹340</span>
+          </div>
+
+          <div class="rounded-md bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft p-sm flex flex-col gap-xs">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Merchant</span>
+            <span id="coach-badge-merchant" class="font-title text-title-md" data-design-text-token="title-md">Swiggy</span>
+          </div>
+
+          <div class="rounded-md bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-subtle dark:text-dark-on-surface-subtle p-sm flex flex-col gap-xs">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Category</span>
+            <span id="coach-badge-category" class="font-label text-label-lg" data-design-text-token="label-lg">Food &amp; Dining</span>
+          </div>
+
+          <div class="rounded-md bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-subtle dark:text-dark-on-surface-subtle p-sm flex flex-col gap-xs">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Date</span>
+            <span id="coach-badge-date" class="font-label text-label-lg" data-design-text-token="label-lg">Today, 25 Dec</span>
+          </div>
+        </div>
+
+        <!-- Friendly Savings Tip -->
+        <div class="rounded-lg bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft p-md flex items-start gap-sm">
+          <span class="material-symbols-outlined text-title-md text-light-india-green dark:text-dark-india-green shrink-0" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">eco</span>
+          <p class="font-body text-body-sm text-pretty" data-design-text-token="body-sm">
+            Nice treat! You still have ₹160 left in today&#39;s ₹500 everyday limit.
+          </p>
+        </div>
+
+        <!-- Play Button with Waveform -->
+        <div id="coach-audio-player" class="rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-md py-sm flex items-center justify-between gap-md">
+          <button id="coach-play-btn" type="button" aria-label="Play coach voice reply" class="w-10 h-10 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0 transition-colors duration-tap-feedback hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span id="coach-play-icon" class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+          </button>
+
+          <div class="flex items-center gap-xs flex-1 h-7 justify-center" aria-hidden="true">
+            <span class="waveform-bar w-1 h-3 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            <span class="waveform-bar w-1 h-5 rounded-full bg-light-india-green dark:bg-dark-india-green"></span>
+            <span class="waveform-bar w-1 h-4 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            <span class="waveform-bar w-1 h-6 rounded-full bg-light-saffron dark:bg-dark-saffron"></span>
+            <span class="waveform-bar w-1 h-3 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            <span class="waveform-bar w-1 h-5 rounded-full bg-light-india-green dark:bg-dark-india-green"></span>
+            <span class="waveform-bar w-1 h-7 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            <span class="waveform-bar w-1 h-4 rounded-full bg-light-saffron dark:bg-dark-saffron"></span>
+            <span class="waveform-bar w-1 h-6 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            <span class="waveform-bar w-1 h-3 rounded-full bg-light-india-green dark:bg-dark-india-green"></span>
+            <span class="waveform-bar w-1 h-5 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            <span class="waveform-bar w-1 h-4 rounded-full bg-light-saffron dark:bg-dark-saffron"></span>
+            <span class="waveform-bar w-1 h-6 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            <span class="waveform-bar w-1 h-3 rounded-full bg-light-india-green dark:bg-dark-india-green"></span>
+            <span class="waveform-bar w-1 h-4 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+          </div>
+
+          <span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums shrink-0" data-design-text-token="body-sm">0:04</span>
+        </div>
+
+        <!-- Action Buttons: Edit & Save expense -->
+        <footer class="grid grid-cols-2 gap-sm pt-xs">
+          <button id="coach-edit-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-card dark:text-dark-on-surface-card px-lg py-md font-label text-label-lg transition-colors duration-tap-feedback hover:bg-light-outline dark:hover:bg-dark-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="label-lg">Edit</span>
+          </button>
+
+          <button id="coach-save-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-lg py-md font-label text-label-lg shadow-sm transition-colors duration-tap-feedback hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+            <span data-design-text-token="label-lg">Save expense</span>
+          </button>
+        </footer>
+      </div>
+    </article>
+  </div>
+
+  <script>
+    (function () {
+      /* Theme Toggle Controller (Light / Dark / System) */
+      const themeBtn = document.getElementById('theme-toggle-btn');
+      const themePopover = document.getElementById('theme-popover');
+      const themeIcon = document.getElementById('theme-toggle-icon');
+      const themeChoices = document.querySelectorAll('.theme-choice-btn');
+      const themeMeta = document.getElementById('theme-color-meta');
+      const mql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+      function applyTheme(pref) {
+        const isDark = pref === 'dark' || (pref === 'system' && mql && mql.matches);
+        document.documentElement.classList.toggle('dark', isDark);
+        document.documentElement.setAttribute('data-theme-pref', pref);
+        if (themeMeta) themeMeta.setAttribute('content', isDark ? '#071A12' : '#F8FAF9');
+        if (themeIcon) {
+          themeIcon.textContent = pref === 'light' ? 'light_mode' : (pref === 'dark' ? 'dark_mode' : 'contrast');
+        }
+        themeChoices.forEach((btn) => {
+          const active = btn.getAttribute('data-theme-choice') === pref;
+          btn.setAttribute('aria-checked', String(active));
+          const check = btn.querySelector('.theme-check');
+          if (check) check.classList.toggle('opacity-0', !active);
+        });
+      }
+
+      let currentPref = 'light';
+      applyTheme(currentPref);
+
+      if (mql && mql.addEventListener) {
+        mql.addEventListener('change', () => {
+          if (currentPref === 'system') applyTheme('system');
+        });
+      }
+
+      if (themeBtn && themePopover) {
+        themeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const open = themePopover.hidden;
+          themePopover.hidden = !open;
+          themeBtn.setAttribute('aria-expanded', String(open));
+        });
+
+        themeChoices.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            currentPref = btn.getAttribute('data-theme-choice') || 'system';
+            try { localStorage.setItem('dhanamitra-theme', currentPref); } catch (e) {}
+            applyTheme(currentPref);
+            themePopover.hidden = true;
+            themeBtn.setAttribute('aria-expanded', 'false');
+          });
+        });
+
+        document.addEventListener('click', (e) => {
+          if (!themePopover.hidden && !e.target.closest('#theme-menu-wrapper')) {
+            themePopover.hidden = true;
+            themeBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !themePopover.hidden) {
+            themePopover.hidden = true;
+            themeBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+      }
+
+      /* Voice & Transactions Controller */
+      const langPrompts = {
+        te: { prompt: 'Hold or tap to record', sub: 'మీ ఖర్చును తెలుగులో చెప్పండి — నేను రాసుకుంటాను', label: 'తెలుగు' },
+        hi: { prompt: 'Hold or tap to record', sub: 'अपना खर्च हिंदी में बोलें — मैं लिख लूँगा', label: 'हिंदी' },
+        en: { prompt: 'Hold or tap to record', sub: 'Say what you spent — DhanaMitra will log it', label: 'English' },
+        ta: { prompt: 'Hold or tap to record', sub: 'உங்கள் செலவை தமிழில் சொல்லுங்கள்', label: 'தமிழ்' },
+        kn: { prompt: 'Hold or tap to record', sub: 'ನಿಮ್ಮ ಖರ್ಚನ್ನು ಕನ್ನಡದಲ್ಲಿ ಹೇಳಿ', label: 'ಕನ್ನಡ' }
+      };
+
+      let activeDraft = {
+        transcript: '"స్విగ్గీలో 340 రూపాయలకు బిర్యానీ ఆర్డర్ చేశాను"',
+        title: 'Swiggy Biryani',
+        merchant: 'Swiggy',
+        amount: 340,
+        category: 'Food & Dining',
+        icon: 'restaurant',
+        date: 'Today, 25 Dec'
+      };
+
+      const langPills = document.querySelectorAll('.lang-pill');
+      const voicePromptLabel = document.getElementById('voice-prompt-label');
+      const voiceSubLabel = document.getElementById('voice-sub-label');
+      const listeningLangBadge = document.getElementById('listening-lang-badge');
+      const micBtn = document.getElementById('voice-mic-btn');
+      const listeningOverlay = document.getElementById('listening-overlay');
+      const listeningCancelBtn = document.getElementById('listening-cancel-btn');
+      const listeningStopBtn = document.getElementById('listening-stop-btn');
+      const liveTranscriptText = document.getElementById('live-transcript-text');
+
+      const coachOverlay = document.getElementById('coach-reply-overlay');
+      const coachCloseBtn = document.getElementById('coach-close-btn');
+      const coachTranscriptText = document.getElementById('coach-transcript-text');
+      const coachBadgeAmount = document.getElementById('coach-badge-amount');
+      const coachBadgeMerchant = document.getElementById('coach-badge-merchant');
+      const coachBadgeCategory = document.getElementById('coach-badge-category');
+      const coachBadgeDate = document.getElementById('coach-badge-date');
+      const coachPlayBtn = document.getElementById('coach-play-btn');
+      const coachPlayIcon = document.getElementById('coach-play-icon');
+      const coachAudioPlayer = document.getElementById('coach-audio-player');
+      const coachEditBtn = document.getElementById('coach-edit-btn');
+      const coachSaveBtn = document.getElementById('coach-save-btn');
+
+      const txList = document.getElementById('transactions-list');
+      const txCountLabel = document.getElementById('tx-count-label');
+      const txEmptyState = document.getElementById('tx-empty-state');
+
+      const activePillClasses = ['bg-light-primary', 'dark:bg-dark-primary', 'text-light-on-primary', 'dark:text-dark-on-primary', 'shadow-sm'];
+      const idlePillClasses = ['bg-light-surface-card', 'dark:bg-dark-surface-card', 'text-light-on-surface-subtle', 'dark:text-dark-on-surface-subtle', 'border', 'border-light-outline', 'dark:border-dark-outline'];
+
+      langPills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          langPills.forEach((p) => {
+            p.setAttribute('aria-pressed', 'false');
+            p.classList.remove(...activePillClasses);
+            p.classList.add(...idlePillClasses);
+          });
+          pill.setAttribute('aria-pressed', 'true');
+          pill.classList.remove(...idlePillClasses);
+          pill.classList.add(...activePillClasses);
+
+          const code = pill.getAttribute('data-lang') || 'te';
+          const copy = langPrompts[code] || langPrompts.te;
+          voicePromptLabel.textContent = copy.prompt;
+          voiceSubLabel.textContent = copy.sub;
+          listeningLangBadge.textContent = 'Listening · ' + copy.label;
+        });
+      });
+
+      function openListening() {
+        liveTranscriptText.textContent = activeDraft.transcript;
+        listeningOverlay.hidden = false;
+      }
+
+      function openCoachReply() {
+        listeningOverlay.hidden = true;
+        coachTranscriptText.textContent = activeDraft.transcript;
+        coachBadgeAmount.textContent = '₹' + Number(activeDraft.amount).toLocaleString('en-IN');
+        coachBadgeMerchant.textContent = activeDraft.merchant;
+        coachBadgeCategory.textContent = activeDraft.category;
+        coachBadgeDate.textContent = activeDraft.date;
+        coachOverlay.hidden = false;
+      }
+
+      function closeOverlays() {
+        listeningOverlay.hidden = true;
+        coachOverlay.hidden = true;
+        coachAudioPlayer.classList.remove('is-playing');
+        coachPlayIcon.textContent = 'play_arrow';
+      }
+
+      micBtn.addEventListener('click', openListening);
+      listeningCancelBtn.addEventListener('click', closeOverlays);
+      listeningStopBtn.addEventListener('click', openCoachReply);
+      coachCloseBtn.addEventListener('click', closeOverlays);
+
+      coachEditBtn.addEventListener('click', () => {
+        coachOverlay.hidden = true;
+        openListening();
+      });
+
+      let playing = false;
+      coachPlayBtn.addEventListener('click', () => {
+        playing = !playing;
+        if (playing) {
+          coachAudioPlayer.classList.add('is-playing');
+          coachPlayIcon.textContent = 'pause';
+        } else {
+          coachAudioPlayer.classList.remove('is-playing');
+          coachPlayIcon.textContent = 'play_arrow';
+        }
+      });
+
+      function updateTxCount() {
+        const count = txList.querySelectorAll('.tx-row').length;
+        txCountLabel.textContent = count === 1 ? '1 entry' : count + ' entries';
+        txList.hidden = count === 0;
+        if (txEmptyState) txEmptyState.hidden = count > 0;
+      }
+
+      function appendTransaction(item) {
+        const li = document.createElement('li');
+        li.className = 'tx-row flex items-center justify-between gap-md p-lg';
+        li.setAttribute('data-amount', item.amount);
+        li.innerHTML =
+          '<div class="flex items-center gap-md min-w-0">' +
+            '<div class="w-10 h-10 rounded-md bg-light-saffron-soft dark:bg-dark-saffron-soft text-light-on-saffron-soft dark:text-dark-on-saffron-soft flex items-center justify-center shrink-0">' +
+              '<span class="material-symbols-outlined text-title-md" aria-hidden="true">' + item.icon + '</span>' +
+            '</div>' +
+            '<div class="flex flex-col min-w-0">' +
+              '<span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card" data-design-text-token="title-md">' + item.title + '</span>' +
+              '<span class="font-body text-body-sm text-light-on-surface-muted dark:text-dark-on-surface-muted" data-design-text-token="body-sm">' + item.category + ' · Just now</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="flex items-center gap-sm shrink-0">' +
+            '<span class="font-title text-title-md text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums" data-design-text-token="title-md">₹' + Number(item.amount).toLocaleString('en-IN') + '</span>' +
+            '<button type="button" aria-label="Delete ' + item.title + '" class="delete-tx-btn inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-muted dark:text-dark-on-surface-muted transition-colors duration-tap-feedback ease-tap-feedback hover:bg-light-error-soft dark:hover:bg-dark-error-soft hover:text-light-on-error-soft dark:hover:text-dark-on-error-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">' +
+              '<span class="material-symbols-outlined text-body-md" aria-hidden="true">delete_outline</span>' +
+            '</button>' +
+          '</div>';
+        txList.prepend(li);
+        updateTxCount();
+      }
+
+      coachSaveBtn.addEventListener('click', () => {
+        appendTransaction(activeDraft);
+        closeOverlays();
+      });
+
+      txList.addEventListener('click', (e) => {
+        const btn = e.target.closest('.delete-tx-btn');
+        if (!btn) return;
+        const row = btn.closest('.tx-row');
+        if (row) {
+          row.remove();
+          updateTxCount();
+        }
+      });
+
+      document.querySelectorAll('.sample-phrase-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          activeDraft = {
+            transcript: chip.textContent.trim(),
+            title: chip.getAttribute('data-sample-title') || 'Voice Expense',
+            merchant: (chip.getAttribute('data-sample-title') || 'Merchant').split(' ')[0],
+            amount: Number(chip.getAttribute('data-sample-amount') || 100),
+            category: chip.getAttribute('data-sample-cat') || 'Everyday',
+            icon: chip.getAttribute('data-sample-icon') || 'receipt_long',
+            date: 'Today, 25 Dec'
+          };
+          openListening();
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
