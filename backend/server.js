@@ -20,6 +20,7 @@ import {
   findValidInviteByCode,
   getActiveInvite,
   getFamilyMembers,
+  getFamilyDashboard,
   getMeta,
   getPendingJoinRequests,
   getUserExpenses,
@@ -34,6 +35,7 @@ import {
   removeFamilyMember,
   revokeFamilyInvite,
   transferFamilyAdmin,
+  updateExpensePrivacy,
   updateUserSettingsRow,
 } from "./db.js";
 import {
@@ -104,6 +106,18 @@ function requireAuth(req, res, next) {
   if (!user) {
     return res.status(401).json({ error: "Please sign in to continue." });
   }
+
+  // Guard against stale tabs writing to a different account after another tab switches sessions
+  const isWrite = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method);
+  const expectedUserId = req.get("x-expected-user-id")?.trim();
+  if (isWrite && expectedUserId && expectedUserId !== user.id) {
+    return res.status(409).json({
+      error: "Your account changed in another tab. Reloading the active account — please try again.",
+      code: "SESSION_USER_MISMATCH",
+      currentUser: user,
+    });
+  }
+
   req.user = user;
   req.sessionToken = token;
   next();
@@ -605,6 +619,20 @@ app.put("/api/budget", requireAuth, (req, res) => {
   }
 });
 
+app.patch("/api/expenses/:id/privacy", requireAuth, (req, res) => {
+  try {
+    const isPrivate = Boolean(req.body?.isPrivate);
+    const updated = updateExpensePrivacy(db, req.user.id, req.params.id, isPrivate);
+    if (!updated) {
+      return res.status(404).json({ error: "Expense not found" });
+    }
+    res.json({ expense: updated });
+  } catch (error) {
+    console.error("PATCH /api/expenses/:id/privacy error:", error);
+    res.status(500).json({ error: formatErrorMessage(error) });
+  }
+});
+
 app.delete("/api/expenses/:id", requireAuth, (req, res) => {
   try {
     const { id } = req.params;
@@ -862,12 +890,17 @@ app.post("/api/expense/voice", requireAuth, upload.any(), async (req, res) => {
     const parsed = normalizeExpense(rawParsed);
 
     // 3) Save transaction to SQLite scoped to this user
+    const isPrivate =
+      req.body?.isPrivate === true ||
+      req.body?.isPrivate === "true" ||
+      req.body?.isPrivate === "1";
+
     const newExpense = insertExpense(db, req.user.id, {
       ...parsed,
       transcript,
       languageCode: replyLang,
       source: "voice",
-      isPrivate: false,
+      isPrivate,
     });
 
     const updatedExpenses = getUserExpenses(db, req.user.id);
@@ -963,6 +996,15 @@ function buildFamilyStateResponse(userId) {
     sharingSummary: FAMILY_SHARING_SUMMARY,
   };
 }
+
+app.get("/api/family/dashboard", requireAuth, (req, res) => {
+  try {
+    const period = typeof req.query?.period === "string" ? req.query.period : "monthly";
+    res.json(getFamilyDashboard(db, req.user.id, period));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
 
 app.get("/api/family/me", requireAuth, (req, res) => {
   try {

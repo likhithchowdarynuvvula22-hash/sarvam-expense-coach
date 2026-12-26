@@ -235,6 +235,16 @@ export function deleteUserExpense(db, userId, expenseId) {
   return result.changes > 0;
 }
 
+export function updateExpensePrivacy(db, userId, expenseId, isPrivate) {
+  const result = db
+    .prepare(`UPDATE expenses SET is_private = ? WHERE id = ? AND user_id = ?`)
+    .run(isPrivate ? 1 : 0, expenseId, userId);
+  if (result.changes === 0) return null;
+  return rowToExpense(
+    db.prepare(`SELECT * FROM expenses WHERE id = ? AND user_id = ?`).get(expenseId, userId),
+  );
+}
+
 export function updateUserSettingsRow(db, userId, patch) {
   const current = ensureUserSettings(db, userId);
   const next = { ...current };
@@ -437,11 +447,12 @@ export async function claimLegacyDataForUser(db, dataDir, userId) {
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export const FAMILY_SHARING_SUMMARY = [
+  "Only expenses dated on or after the day you joined are shared with the family",
   "Your monthly budget, total spent, and remaining amount",
   "Your non-private expenses (amount, merchant, category, date)",
-  "Expenses you mark Private still count in totals, shown to others only as \"Private\"",
+  "Expenses you mark Private still count in totals, shown to others only as \"Private\" (merchant, transcript, coach tip, and real category are removed on the server)",
   "Other members cannot edit or delete your expenses",
-  "Leaving or being removed never deletes your personal expenses",
+  "Leaving or being removed removes your data from the family view immediately and never deletes your personal expenses",
 ];
 
 function httpError(message, statusCode) {
@@ -816,4 +827,200 @@ export function closeFamily(db, adminUserId) {
   // Personal expenses in `expenses` table are NEVER touched.
   db.prepare(`DELETE FROM families WHERE id = ?`).run(membership.family.id);
   return { ok: true };
+}
+
+// ---- Family Connect Phase 3: Dashboard & Strict Privacy Redaction ----
+
+const istDateOnlyFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function toIstYmd(value) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return value.trim();
+  }
+  const dt = value ? new Date(value) : new Date();
+  if (Number.isNaN(dt.getTime())) return istDateOnlyFmt.format(new Date());
+  return istDateOnlyFmt.format(dt);
+}
+
+function addDaysIst(ymd, delta) {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + delta));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+function getMondayIst(ymd) {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const offset = (dt.getUTCDay() + 6) % 7;
+  dt.setUTCDate(dt.getUTCDate() - offset);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+function getMonthRangeIst(ymd) {
+  const [y, m] = ymd.split("-").map(Number);
+  const start = `${y}-${String(m).padStart(2, "0")}-01`;
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const end = `${y}-${String(m).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+  return { start, end };
+}
+
+function sanitizeExpenseForViewer(expense, memberName, viewerUserId) {
+  const isOwner = expense.userId === viewerUserId;
+  if (expense.isPrivate && !isOwner) {
+    // Strictly omit real merchant, transcript, coach tip (nudge), and real category.
+    return {
+      id: expense.id,
+      userId: expense.userId,
+      memberName,
+      amount: Number(expense.amount),
+      merchant: "Private",
+      category: "Private",
+      date: expense.date,
+      nudge: "",
+      transcript: "",
+      isPrivate: true,
+      isOwner: false,
+      createdAt: expense.createdAt,
+    };
+  }
+  return {
+    id: expense.id,
+    userId: expense.userId,
+    memberName,
+    amount: Number(expense.amount),
+    merchant: expense.merchant,
+    category: expense.category,
+    date: expense.date,
+    nudge: expense.nudge || "",
+    transcript: expense.transcript || "",
+    isPrivate: Boolean(expense.isPrivate),
+    isOwner,
+    createdAt: expense.createdAt,
+  };
+}
+
+export function getFamilyDashboard(db, viewerUserId, rawPeriod = "monthly", now = new Date()) {
+  const membership = getUserFamilyMembership(db, viewerUserId);
+  if (!membership) {
+    throw httpError("You must belong to a family to view the family dashboard.", 403);
+  }
+
+  const period =
+    rawPeriod === "daily" || rawPeriod === "weekly" || rawPeriod === "monthly"
+      ? rawPeriod
+      : "monthly";
+
+  const todayIst = toIstYmd(now);
+  const monthRange = getMonthRangeIst(todayIst);
+  let start = monthRange.start;
+  let end = monthRange.end;
+  let label = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    month: "long",
+    year: "numeric",
+  }).format(now);
+
+  if (period === "daily") {
+    start = todayIst;
+    end = todayIst;
+    label = `Today (${todayIst})`;
+  } else if (period === "weekly") {
+    start = getMondayIst(todayIst);
+    end = addDaysIst(start, 6);
+    label = `${start} to ${end} (Mon–Sun)`;
+  }
+
+  const members = getFamilyMembers(db, membership.family.id);
+  const categoryMap = new Map();
+  const memberSummaries = [];
+  const sharedExpenses = [];
+
+  let totalMonthlyBudget = 0;
+  let totalMonthlySpent = 0;
+  let totalPeriodSpent = 0;
+
+  for (const member of members) {
+    const joinedIst = toIstYmd(member.joinedAt);
+    const settings = ensureUserSettings(db, member.id);
+    const monthlyBudget = Number(settings.monthlyBudget) || DEFAULT_MONTHLY_BUDGET;
+    const allMemberExpenses = getUserExpenses(db, member.id);
+
+    // Share ONLY expenses dated on or after the IST date the member joined
+    const eligibleExpenses = allMemberExpenses.filter(
+      (exp) => toIstYmd(exp.date || exp.createdAt) >= joinedIst,
+    );
+
+    let memberMonthlySpent = 0;
+    let memberPeriodSpent = 0;
+
+    for (const exp of eligibleExpenses) {
+      const expDate = toIstYmd(exp.date || exp.createdAt);
+      const amt = Number(exp.amount) || 0;
+
+      if (expDate >= monthRange.start && expDate <= monthRange.end) {
+        memberMonthlySpent += amt;
+      }
+
+      if (expDate >= start && expDate <= end) {
+        memberPeriodSpent += amt;
+        const safe = sanitizeExpenseForViewer(exp, member.name, viewerUserId);
+        sharedExpenses.push(safe);
+        const chartCategory = safe.category || "Other";
+        categoryMap.set(chartCategory, (categoryMap.get(chartCategory) || 0) + amt);
+      }
+    }
+
+    memberMonthlySpent = Number(memberMonthlySpent.toFixed(2));
+    memberPeriodSpent = Number(memberPeriodSpent.toFixed(2));
+    const memberMonthlyRemaining = Number((monthlyBudget - memberMonthlySpent).toFixed(2));
+
+    totalMonthlyBudget += monthlyBudget;
+    totalMonthlySpent += memberMonthlySpent;
+    totalPeriodSpent += memberPeriodSpent;
+
+    memberSummaries.push({
+      id: member.id,
+      name: member.name,
+      role: member.role,
+      joinedDate: joinedIst,
+      monthlyBudget: Number(monthlyBudget.toFixed(2)),
+      monthlySpent: memberMonthlySpent,
+      monthlyRemaining: memberMonthlyRemaining,
+      periodSpent: memberPeriodSpent,
+      isCurrentUser: member.id === viewerUserId,
+    });
+  }
+
+  sharedExpenses.sort((a, b) => {
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    return (b.createdAt || "").localeCompare(a.createdAt || "");
+  });
+
+  const categoryTotals = Array.from(categoryMap.entries())
+    .map(([name, value]) => ({ name, value: Number(value.toFixed(2)) }))
+    .sort((a, b) => b.value - a.value);
+
+  totalMonthlyBudget = Number(totalMonthlyBudget.toFixed(2));
+  totalMonthlySpent = Number(totalMonthlySpent.toFixed(2));
+  totalPeriodSpent = Number(totalPeriodSpent.toFixed(2));
+
+  return {
+    family: membership.family,
+    period,
+    periodBounds: { start, end, label, todayIst },
+    totals: {
+      monthlyBudget: totalMonthlyBudget,
+      monthlySpent: totalMonthlySpent,
+      monthlyRemaining: Number((totalMonthlyBudget - totalMonthlySpent).toFixed(2)),
+      periodSpent: totalPeriodSpent,
+    },
+    members: memberSummaries,
+    categoryTotals,
+    expenses: sharedExpenses,
+  };
 }

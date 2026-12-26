@@ -14,6 +14,7 @@ import {
   Tag,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { apiFetch } from "../utils/authSession";
 import { formatINR, getLocalTodayIso, isFixedBillCategory } from "../utils/formatters";
 import { getGreeting, getUiCopy } from "../utils/i18n";
 import { getIstDateKey } from "../utils/insights";
@@ -166,10 +167,9 @@ export default function CheckInView({
     setSaving(true);
     setFeedback({ type: "", text: "" });
     try {
-      const res = await fetch(`${API_BASE}/api/settings`, {
+      const res = await apiFetch(`${API_BASE}/api/settings`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify(patch),
       });
       if (!res.ok) throw new Error(await readErrorReason(res, "Could not save reminder settings."));
@@ -218,10 +218,9 @@ export default function CheckInView({
       setPermission(getNotificationPermission());
       setIsSubscribed(true);
 
-      const res = await fetch(`${API_BASE}/api/push/test`, {
+      const res = await apiFetch(`${API_BASE}/api/push/test`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ endpoint: sub.endpoint }),
       });
       const data = await res.json().catch(() => ({}));
@@ -250,9 +249,8 @@ export default function CheckInView({
     setSaving(true);
     setFeedback({ type: "", text: "" });
     try {
-      const res = await fetch(`${API_BASE}/api/checkin/complete`, {
+      const res = await apiFetch(`${API_BASE}/api/checkin/complete`, {
         method: "POST",
-        credentials: "include",
       });
       if (!res.ok) {
         throw new Error(await readErrorReason(res, "Could not complete check-in."));

@@ -1,3 +1,5 @@
+import { apiFetch } from "./authSession";
+
 export function isPushSupported() {
   return (
     typeof window !== "undefined" &&
@@ -62,9 +64,7 @@ export async function subscribeToPush(apiBase = "") {
   }
 
   const registration = (await registerServiceWorker()) || (await navigator.serviceWorker.ready);
-  const keyRes = await fetch(`${apiBase}/api/push/public-key`, {
-    credentials: "include",
-  });
+  const keyRes = await apiFetch(`${apiBase}/api/push/public-key`);
   if (!keyRes.ok) {
     throw new Error("Could not fetch server push key.");
   }
@@ -78,10 +78,9 @@ export async function subscribeToPush(apiBase = "") {
     });
   }
 
-  const subRes = await fetch(`${apiBase}/api/push/subscribe`, {
+  const subRes = await apiFetch(`${apiBase}/api/push/subscribe`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
     body: JSON.stringify({ subscription }),
   });
 

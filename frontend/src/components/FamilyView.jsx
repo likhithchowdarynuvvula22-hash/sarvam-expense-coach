@@ -13,6 +13,8 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { apiFetch } from "../utils/authSession";
+import FamilyDashboard from "./FamilyDashboard";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 
@@ -41,14 +43,13 @@ export default function FamilyView({ currentUser }) {
   const [copied, setCopied] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
 
   const loadFamily = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`${API_BASE}/api/family/me`, {
-        credentials: "include",
-      });
+      const res = await apiFetch(`${API_BASE}/api/family/me`);
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}: Could not load family.`);
       setData(json);
@@ -68,14 +69,16 @@ export default function FamilyView({ currentUser }) {
     setError("");
     setNotice("");
     try {
-      const res = await fetch(`${API_BASE}${url}`, {
-        credentials: "include",
+      const res = await apiFetch(`${API_BASE}${url}`, {
         headers: options.body ? { "Content-Type": "application/json" } : undefined,
         ...options,
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}: Action failed.`);
-      if ("membership" in json) setData(json);
+      if ("membership" in json) {
+        setData(json);
+        setDashboardRefreshKey((k) => k + 1);
+      }
       if (successMsg) setNotice(successMsg);
       return json;
     } catch (err) {
@@ -112,9 +115,8 @@ export default function FamilyView({ currentUser }) {
     }
     setBusy(true);
     try {
-      const res = await fetch(`${API_BASE}/api/family/invite/preview`, {
+      const res = await apiFetch(`${API_BASE}/api/family/invite/preview`, {
         method: "POST",
-        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code }),
       });
@@ -173,7 +175,7 @@ export default function FamilyView({ currentUser }) {
             <span>Family Connect</span>
           </h2>
           <p className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted mt-0.5">
-            Setup &amp; membership · Shared family dashboard comes in Phase 3
+            Shared monthly budgets, spending views, and membership settings
           </p>
         </div>
       </div>
@@ -344,6 +346,8 @@ export default function FamilyView({ currentUser }) {
       {/* In a family */}
       {membership && (
         <div className="flex flex-col gap-5">
+          <FamilyDashboard refreshKey={dashboardRefreshKey} />
+
           {/* Family Overview Header */}
           <section className="rounded-3xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-5 shadow-xs flex flex-col gap-3">
             <div className="flex items-start justify-between gap-3 flex-wrap">

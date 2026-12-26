@@ -1,4 +1,4 @@
-import { AudioLines, Camera, Loader2, Mic, ScanLine, Square, Upload } from "lucide-react";
+import { AudioLines, Camera, Loader2, Lock, LockOpen, Mic, ScanLine, Square, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatDuration, LANGUAGE_OPTIONS, SAMPLE_PROMPTS } from "../utils/formatters";
 
@@ -12,6 +12,8 @@ export default function VoiceRecorderCard({
   isScanningReceipt = false,
   statusLabel,
   selectedLanguage,
+  isPrivate = false,
+  onTogglePrivate,
   onAudioReady,
   onReceiptReady,
   onError,
@@ -373,6 +375,27 @@ export default function VoiceRecorderCard({
           <Upload className="w-3.5 h-3.5" aria-hidden="true" />
           Upload audio clip
         </button>
+
+        {onTogglePrivate && (
+          <button
+            type="button"
+            onClick={() => onTogglePrivate(!isPrivate)}
+            aria-pressed={isPrivate}
+            title="Private expenses count in family totals, but merchant, transcript, coach tip, and category are hidden from others"
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              isPrivate
+                ? "bg-light-primary-soft dark:bg-dark-primary-soft border-light-primary/40 dark:border-dark-primary/40 text-light-primary dark:text-dark-primary"
+                : "border-light-outline dark:border-dark-outline bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-primary dark:hover:text-dark-primary"
+            }`}
+          >
+            {isPrivate ? (
+              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <LockOpen className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{isPrivate ? "Private entry" : "Share with family"}</span>
+          </button>
+        )}
 
         <button
           type="button"

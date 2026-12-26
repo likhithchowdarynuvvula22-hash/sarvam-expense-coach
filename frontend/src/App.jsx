@@ -13,7 +13,7 @@ import {
   CalendarDays,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AuthScreen from "./components/AuthScreen";
 import BottomNav from "./components/BottomNav";
 import CheckInView from "./components/CheckInView";
@@ -24,6 +24,13 @@ import ThemeToggle from "./components/ThemeToggle";
 import TranscriptCoachCard from "./components/TranscriptCoachCard";
 import TransactionsList from "./components/TransactionsList";
 import VoiceRecorderCard from "./components/VoiceRecorderCard";
+import {
+  apiFetch,
+  broadcastAuthEvent,
+  setExpectedUserId,
+  setSessionChangedHandler,
+  subscribeAuthEvents,
+} from "./utils/authSession";
 import {
   DAILY_EVERYDAY_LIMIT,
   formatINR,
@@ -69,6 +76,8 @@ export default function App() {
   const [selectedLanguage, setSelectedLanguage] = useState("unknown");
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState(null);
+  const currentUserIdRef = useRef(null);
+  currentUserIdRef.current = user?.id || null;
   const [legacyStatus, setLegacyStatus] = useState({
     hasLegacyData: false,
     legacyClaimed: false,
@@ -83,6 +92,8 @@ export default function App() {
   const [latestResult, setLatestResult] = useState(null);
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState(null);
+  const [togglingPrivacyId, setTogglingPrivacyId] = useState(null);
+  const [isVoicePrivate, setIsVoicePrivate] = useState(false);
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState("25000");
   const [budgetError, setBudgetError] = useState("");
@@ -95,9 +106,7 @@ export default function App() {
   const fetchExpenses = useCallback(async () => {
     try {
       setIsLoading(true);
-      const res = await fetch(`${API_BASE}/api/expenses`, {
-        credentials: "include",
-      });
+      const res = await apiFetch(`${API_BASE}/api/expenses`);
       if (res.status === 401) {
         setUser(null);
         return;
@@ -125,9 +134,7 @@ export default function App() {
 
   const fetchSettings = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/settings`, {
-        credentials: "include",
-      });
+      const res = await apiFetch(`${API_BASE}/api/settings`);
       if (res.status === 401) {
         setUser(null);
         return;
@@ -149,10 +156,9 @@ export default function App() {
     setSelectedLanguage(code);
     setSettings((prev) => ({ ...prev, preferredLanguage: code }));
     try {
-      const res = await fetch(`${API_BASE}/api/settings`, {
+      const res = await apiFetch(`${API_BASE}/api/settings`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ preferredLanguage: code }),
       });
       if (res.ok) {
@@ -164,54 +170,105 @@ export default function App() {
     }
   }
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/auth/me`, {
-          credentials: "include",
-        });
-        if (!active) return;
-        if (res.ok) {
-          const data = await res.json();
-          setUser(data.user || null);
-          setLegacyStatus({
-            hasLegacyData: Boolean(data.hasLegacyData),
-            legacyClaimed: Boolean(data.legacyClaimed),
-            legacyClaimConfigured: Boolean(data.legacyClaimConfigured),
-          });
-        } else {
+  const recheckSession = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/me`, {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        if (currentUserIdRef.current !== null) {
+          setExpectedUserId(null);
+          setExpenses([]);
+          setLatestResult(null);
+          setReceiptDraft(null);
+          setClaimFeedback({ type: "", text: "" });
           setUser(null);
         }
-      } catch {
-        if (active) setUser(null);
-      } finally {
-        if (active) setAuthLoading(false);
+        return;
       }
-    })();
-    registerServiceWorker();
-    return () => {
-      active = false;
-    };
+      const data = await res.json();
+      const nextUser = data.user || null;
+      const prevId = currentUserIdRef.current;
+      const nextId = nextUser?.id || null;
+
+      setExpectedUserId(nextId);
+      setLegacyStatus({
+        hasLegacyData: Boolean(data.hasLegacyData),
+        legacyClaimed: Boolean(data.legacyClaimed),
+        legacyClaimConfigured: Boolean(data.legacyClaimConfigured),
+      });
+
+      if (prevId !== nextId) {
+        setError("");
+        setExpenses([]);
+        setLatestResult(null);
+        setReceiptDraft(null);
+        setClaimFeedback({ type: "", text: "" });
+        setUser(nextUser);
+      }
+    } catch {
+      // ignore transient network errors during background recheck
+    } finally {
+      setAuthLoading(false);
+    }
   }, []);
 
+  // Keep X-Expected-User-Id synced with the account displayed in this tab
   useEffect(() => {
-    if (!user) return;
+    setExpectedUserId(user?.id || null);
+  }, [user?.id]);
+
+  // Initial auth check + cross-tab sync (login/logout) + focus/visibility recheck
+  useEffect(() => {
+    setSessionChangedHandler(() => {
+      recheckSession();
+    });
+    recheckSession();
+    registerServiceWorker();
+
+    const unsubscribeAuth = subscribeAuthEvents(() => {
+      recheckSession();
+    });
+    const onFocus = () => {
+      recheckSession();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        recheckSession();
+      }
+    };
+
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      setSessionChangedHandler(null);
+      unsubscribeAuth();
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [recheckSession]);
+
+  useEffect(() => {
+    if (!user?.id) return;
     fetchExpenses();
     fetchSettings();
-  }, [user, fetchExpenses, fetchSettings]);
+  }, [user?.id, fetchExpenses, fetchSettings]);
 
   function handleAuthenticated(data) {
     setError("");
+    setExpenses([]);
     setLatestResult(null);
     setReceiptDraft(null);
     setClaimFeedback({ type: "", text: "" });
+    setExpectedUserId(data.user?.id || null);
     setUser(data.user || null);
     setLegacyStatus({
       hasLegacyData: Boolean(data.hasLegacyData),
       legacyClaimed: Boolean(data.legacyClaimed),
       legacyClaimConfigured: Boolean(data.legacyClaimConfigured),
     });
+    broadcastAuthEvent("login", data.user?.id || null);
   }
 
   async function handleLogout() {
@@ -223,12 +280,14 @@ export default function App() {
     } catch {
       // ignore network error on logout
     }
+    setExpectedUserId(null);
     setUser(null);
     setExpenses([]);
     setLatestResult(null);
     setReceiptDraft(null);
     setClaimCode("");
     setClaimFeedback({ type: "", text: "" });
+    broadcastAuthEvent("logout", null);
   }
 
   async function handleClaimLegacy(e) {
@@ -240,10 +299,9 @@ export default function App() {
     setClaimingLegacy(true);
     setClaimFeedback({ type: "", text: "" });
     try {
-      const res = await fetch(`${API_BASE}/api/auth/claim-legacy`, {
+      const res = await apiFetch(`${API_BASE}/api/auth/claim-legacy`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ setupCode: claimCode.trim() }),
       });
       const data = await res.json().catch(() => ({}));
@@ -305,10 +363,10 @@ export default function App() {
       const formData = new FormData();
       formData.append("audio", audioBlob, filename);
       formData.append("languageCode", selectedLanguage);
+      formData.append("isPrivate", String(Boolean(isVoicePrivate)));
 
-      const res = await fetch(`${API_BASE}/api/expense/voice`, {
+      const res = await apiFetch(`${API_BASE}/api/expense/voice`, {
         method: "POST",
-        credentials: "include",
         body: formData,
       });
 
@@ -355,9 +413,8 @@ export default function App() {
         formData.append("languageCode", selectedLanguage);
       }
 
-      const res = await fetch(`${API_BASE}/api/expense/receipt`, {
+      const res = await apiFetch(`${API_BASE}/api/expense/receipt`, {
         method: "POST",
-        credentials: "include",
         body: formData,
       });
       const data = await res.json().catch(() => ({}));
@@ -377,10 +434,9 @@ export default function App() {
     setSavingReceipt(true);
     setReceiptSaveError("");
     try {
-      const res = await fetch(`${API_BASE}/api/expenses`, {
+      const res = await apiFetch(`${API_BASE}/api/expenses`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({
           ...entry,
           languageCode: resolvedUiLang,
@@ -409,12 +465,35 @@ export default function App() {
     }
   }
 
+  async function handleToggleExpensePrivacy(id, nextIsPrivate) {
+    setTogglingPrivacyId(id);
+    try {
+      const res = await apiFetch(`${API_BASE}/api/expenses/${encodeURIComponent(id)}/privacy`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPrivate: Boolean(nextIsPrivate) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Could not update privacy setting");
+      }
+      if (data.expense) {
+        setExpenses((prev) =>
+          prev.map((item) => (item.id === id ? data.expense : item)),
+        );
+      }
+    } catch (err) {
+      setError(err.message || "Could not update privacy setting");
+    } finally {
+      setTogglingPrivacyId(null);
+    }
+  }
+
   async function handleDeleteExpense(id) {
     setDeletingId(id);
     try {
-      const res = await fetch(`${API_BASE}/api/expenses/${encodeURIComponent(id)}`, {
+      const res = await apiFetch(`${API_BASE}/api/expenses/${encodeURIComponent(id)}`, {
         method: "DELETE",
-        credentials: "include",
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -456,10 +535,9 @@ export default function App() {
     setSavingBudget(true);
     setBudgetError("");
     try {
-      const res = await fetch(`${API_BASE}/api/budget`, {
+      const res = await apiFetch(`${API_BASE}/api/budget`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ monthlyBudget: parsed }),
       });
       const data = await res.json().catch(() => ({}));
@@ -548,19 +626,19 @@ export default function App() {
     <div className="min-h-screen w-full overflow-x-clip bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface festive-canvas-bg">
       <div className="min-h-screen w-full max-w-7xl mx-auto relative flex flex-col pb-24">
         {/* 1. Header with faint rangoli dot pattern behind it only */}
-        <header className="relative px-4 sm:px-6 lg:px-8 pt-5 pb-4 overflow-visible">
+        <header className="relative w-full px-4 sm:px-6 lg:px-8 pt-5 pb-4 overflow-visible">
           <div className="rangoli-header-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
 
-          <div className="relative z-20 flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2.5 sm:gap-3 min-w-0">
-              <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div className="relative z-20 flex flex-col gap-3 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 min-w-0 w-full">
+              <div className="flex items-center gap-3 min-w-0 flex-1 pl-0.5">
                 <img
                   src="/dhanamitra-logo-round.png"
                   alt="DhanaMitra logo"
-                  className="w-16 h-16 md:w-20 md:h-20 rounded-full object-cover shrink-0 bg-white ring-2 ring-light-outline/80 dark:ring-dark-outline shadow-sm"
+                  className="w-16 h-16 md:w-20 md:h-20 rounded-full object-cover shrink-0 bg-white border-2 border-light-outline/80 dark:border-dark-outline shadow-sm"
                 />
                 <div className="flex flex-col min-w-0 flex-1 gap-0.5">
-                  <div className="flex items-baseline gap-x-2 flex-wrap">
+                  <div className="flex items-baseline gap-x-2 flex-wrap min-w-0">
                     <h1 className="text-[19px] sm:text-[22px] md:text-[24px] leading-6 sm:leading-7 font-bold tracking-[-0.2px] text-light-primary dark:text-dark-primary">
                       DhanaMitra
                     </h1>
@@ -573,34 +651,25 @@ export default function App() {
                   <span className="text-[11px] sm:text-xs font-medium text-light-on-surface-muted dark:text-dark-on-surface-muted leading-snug">
                     Your Voice Savings Friend
                   </span>
-                  <div className="sm:hidden pt-1">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-2 py-0.5 text-[10.5px] font-semibold text-light-primary dark:text-dark-primary shadow-xs whitespace-nowrap">
-                      <GreetingIcon
-                        className="w-3 h-3 text-light-india-green dark:text-dark-india-green shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{headerGreeting}</span>
-                    </span>
-                  </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-                <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-3 py-1 text-xs font-semibold text-light-primary dark:text-dark-primary shadow-xs whitespace-nowrap">
+              <div className="flex flex-wrap items-center justify-end gap-2 max-w-full min-w-0 pr-0.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold text-light-primary dark:text-dark-primary shadow-xs whitespace-nowrap max-w-full">
                   <GreetingIcon
-                    className="w-3.5 h-3.5 text-light-india-green dark:text-dark-india-green shrink-0"
+                    className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-light-india-green dark:text-dark-india-green shrink-0"
                     aria-hidden="true"
                   />
-                  <span>{headerGreeting}</span>
+                  <span className="truncate max-w-[140px] sm:max-w-[200px]">{headerGreeting}</span>
                 </span>
                 <button
                   type="button"
                   onClick={handleLogout}
                   title={`Sign out (${user.name})`}
                   aria-label={`Sign out (${user.name})`}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-light-on-surface-subtle dark:text-dark-on-surface-subtle hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-light-on-surface-subtle dark:text-dark-on-surface-subtle hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors cursor-pointer min-w-0 max-w-[160px] sm:max-w-[200px]"
                 >
-                  <span className="hidden md:inline max-w-[100px] truncate">{user.name}</span>
+                  <span className="truncate min-w-0">{user.name}</span>
                   <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </button>
                 <ThemeToggle />
@@ -886,6 +955,8 @@ export default function App() {
                     isScanningReceipt={isScanningReceipt}
                     statusLabel={statusLabel}
                     selectedLanguage={selectedLanguage}
+                    isPrivate={isVoicePrivate}
+                    onTogglePrivate={setIsVoicePrivate}
                     onAudioReady={handleAudioReady}
                     onReceiptReady={handleReceiptReady}
                     onError={setError}
@@ -1016,7 +1087,9 @@ export default function App() {
                   <TransactionsList
                     expenses={expenses}
                     onDelete={handleDeleteExpense}
+                    onTogglePrivacy={handleToggleExpensePrivacy}
                     deletingId={deletingId}
+                    togglingPrivacyId={togglingPrivacyId}
                   />
                 )}
               </div>
@@ -1025,15 +1098,17 @@ export default function App() {
 
           {activeTab === "insights" && (
             <InsightsView
+              key={user.id}
               expenses={expenses}
               onRecordClick={() => setActiveTab("home")}
             />
           )}
 
-          {activeTab === "family" && <FamilyView currentUser={user} />}
+          {activeTab === "family" && <FamilyView key={user.id} currentUser={user} />}
 
           {activeTab === "checkin" && (
             <CheckInView
+              key={user.id}
               expenses={expenses}
               settings={settings}
               resolvedUiLang={resolvedUiLang}

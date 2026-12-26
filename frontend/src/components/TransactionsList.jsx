@@ -3,6 +3,8 @@ import {
   Film,
   GraduationCap,
   HeartPulse,
+  Lock,
+  LockOpen,
   MoreHorizontal,
   Plane,
   ReceiptText,
@@ -32,7 +34,13 @@ const CATEGORY_ICONS = {
   Other: MoreHorizontal,
 };
 
-export default function TransactionsList({ expenses, onDelete, deletingId }) {
+export default function TransactionsList({
+  expenses,
+  onDelete,
+  onTogglePrivacy,
+  deletingId,
+  togglingPrivacyId,
+}) {
   return (
     <section className="flex flex-col gap-3" aria-label="Recent transactions">
       <div className="flex items-center justify-between">
@@ -74,8 +82,14 @@ export default function TransactionsList({ expenses, onDelete, deletingId }) {
                       <Icon className="w-4.5 h-4.5" aria-hidden="true" />
                     </div>
                     <div className="flex flex-col min-w-0">
-                      <span className="text-sm font-semibold text-light-on-surface-card dark:text-dark-on-surface-card truncate">
-                        {item.merchant}
+                      <span className="text-sm font-semibold text-light-on-surface-card dark:text-dark-on-surface-card truncate flex items-center gap-1.5">
+                        <span className="truncate">{item.merchant}</span>
+                        {item.isPrivate && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle px-1.5 py-0.5 text-[10px] font-semibold text-light-on-surface-muted dark:text-dark-on-surface-muted shrink-0">
+                            <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+                            <span>Private</span>
+                          </span>
+                        )}
                       </span>
                       <span className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted leading-snug">
                         {isBill ? "Bills · Counted separately" : `${item.category} · ${formatDisplayDate(item.date)}`}
@@ -83,10 +97,38 @@ export default function TransactionsList({ expenses, onDelete, deletingId }) {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-sm font-bold text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-sm font-bold text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums mr-0.5">
                       {formatINR(item.amount)}
                     </span>
+                    {onTogglePrivacy && (
+                      <button
+                        type="button"
+                        onClick={() => onTogglePrivacy(item.id, !item.isPrivate)}
+                        disabled={togglingPrivacyId === item.id}
+                        aria-label={
+                          item.isPrivate
+                            ? `Make ${item.merchant} visible to family`
+                            : `Mark ${item.merchant} private`
+                        }
+                        title={
+                          item.isPrivate
+                            ? "Private in family view (click to share)"
+                            : "Shared in family view (click to make private)"
+                        }
+                        className={`inline-flex items-center justify-center w-8 h-8 rounded-full transition-colors cursor-pointer disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
+                          item.isPrivate
+                            ? "bg-light-primary-soft dark:bg-dark-primary-soft text-light-primary dark:text-dark-primary"
+                            : "bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-primary dark:hover:text-dark-primary"
+                        }`}
+                      >
+                        {item.isPrivate ? (
+                          <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <LockOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onDelete(item.id)}

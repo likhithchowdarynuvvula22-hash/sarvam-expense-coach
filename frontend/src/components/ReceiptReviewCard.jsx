@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, Check, ReceiptText, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, Check, Lock, ReceiptText, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatDisplayDate, formatINR } from "../utils/formatters";
 
@@ -26,6 +26,7 @@ export default function ReceiptReviewCard({
   const [merchant, setMerchant] = useState("");
   const [category, setCategory] = useState("");
   const [date, setDate] = useState("");
+  const [isPrivate, setIsPrivate] = useState(false);
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
@@ -34,6 +35,7 @@ export default function ReceiptReviewCard({
     setMerchant(ext.merchant || "");
     setCategory(ext.category || "");
     setDate(ext.date || "");
+    setIsPrivate(false);
     setFormError("");
   }, [draft]);
 
@@ -109,6 +111,7 @@ export default function ReceiptReviewCard({
       merchant: merchant.trim(),
       category,
       date,
+      isPrivate,
     });
   }
 
@@ -229,6 +232,19 @@ export default function ReceiptReviewCard({
             {renderFieldHint("category", category, "a category")}
           </label>
         </div>
+
+        <label className="flex items-center justify-between gap-3 rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-3.5 py-2.5 cursor-pointer">
+          <span className="flex items-center gap-2 text-xs font-semibold text-light-on-surface-card dark:text-dark-on-surface-card">
+            <Lock className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true" />
+            <span>Keep private in family view (counts in totals, details hidden)</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={isPrivate}
+            onChange={(e) => setIsPrivate(e.target.checked)}
+            className="w-4 h-4 accent-light-primary dark:accent-dark-primary cursor-pointer"
+          />
+        </label>
 
         {(formError || saveError) && (
           <div
