@@ -2,7 +2,9 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  Database,
   Info,
+  LogOut,
   Moon,
   Pencil,
   Sun,
@@ -12,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import AuthScreen from "./components/AuthScreen";
 import BottomNav from "./components/BottomNav";
 import CheckInView from "./components/CheckInView";
 import InsightsView from "./components/InsightsView";
@@ -63,6 +66,16 @@ export default function App() {
   });
 
   const [selectedLanguage, setSelectedLanguage] = useState("unknown");
+  const [authLoading, setAuthLoading] = useState(true);
+  const [user, setUser] = useState(null);
+  const [legacyStatus, setLegacyStatus] = useState({
+    hasLegacyData: false,
+    legacyClaimed: false,
+    legacyClaimConfigured: false,
+  });
+  const [claimCode, setClaimCode] = useState("");
+  const [claimingLegacy, setClaimingLegacy] = useState(false);
+  const [claimFeedback, setClaimFeedback] = useState({ type: "", text: "" });
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [statusLabel, setStatusLabel] = useState("");
@@ -81,7 +94,13 @@ export default function App() {
   const fetchExpenses = useCallback(async () => {
     try {
       setIsLoading(true);
-      const res = await fetch(`${API_BASE}/api/expenses`);
+      const res = await fetch(`${API_BASE}/api/expenses`, {
+        credentials: "include",
+      });
+      if (res.status === 401) {
+        setUser(null);
+        return;
+      }
       if (!res.ok) {
         throw new Error(`Failed to fetch expenses (${res.status})`);
       }
@@ -105,7 +124,13 @@ export default function App() {
 
   const fetchSettings = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/settings`);
+      const res = await fetch(`${API_BASE}/api/settings`, {
+        credentials: "include",
+      });
+      if (res.status === 401) {
+        setUser(null);
+        return;
+      }
       if (!res.ok) return;
       const data = await res.json();
       if (data.settings) {
@@ -126,6 +151,7 @@ export default function App() {
       const res = await fetch(`${API_BASE}/api/settings`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ preferredLanguage: code }),
       });
       if (res.ok) {
@@ -138,10 +164,120 @@ export default function App() {
   }
 
   useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/me`, {
+          credentials: "include",
+        });
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json();
+          setUser(data.user || null);
+          setLegacyStatus({
+            hasLegacyData: Boolean(data.hasLegacyData),
+            legacyClaimed: Boolean(data.legacyClaimed),
+            legacyClaimConfigured: Boolean(data.legacyClaimConfigured),
+          });
+        } else {
+          setUser(null);
+        }
+      } catch {
+        if (active) setUser(null);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    })();
+    registerServiceWorker();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
     fetchExpenses();
     fetchSettings();
-    registerServiceWorker();
-  }, [fetchExpenses, fetchSettings]);
+  }, [user, fetchExpenses, fetchSettings]);
+
+  function handleAuthenticated(data) {
+    setError("");
+    setLatestResult(null);
+    setReceiptDraft(null);
+    setClaimFeedback({ type: "", text: "" });
+    setUser(data.user || null);
+    setLegacyStatus({
+      hasLegacyData: Boolean(data.hasLegacyData),
+      legacyClaimed: Boolean(data.legacyClaimed),
+      legacyClaimConfigured: Boolean(data.legacyClaimConfigured),
+    });
+  }
+
+  async function handleLogout() {
+    try {
+      await fetch(`${API_BASE}/api/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {
+      // ignore network error on logout
+    }
+    setUser(null);
+    setExpenses([]);
+    setLatestResult(null);
+    setReceiptDraft(null);
+    setClaimCode("");
+    setClaimFeedback({ type: "", text: "" });
+  }
+
+  async function handleClaimLegacy(e) {
+    e?.preventDefault?.();
+    if (!claimCode.trim()) {
+      setClaimFeedback({ type: "error", text: "Enter the setup code from backend/.env." });
+      return;
+    }
+    setClaimingLegacy(true);
+    setClaimFeedback({ type: "", text: "" });
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/claim-legacy`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ setupCode: claimCode.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}: Could not import existing data.`);
+      }
+      setClaimCode("");
+      setLegacyStatus({
+        hasLegacyData: Boolean(data.hasLegacyData),
+        legacyClaimed: Boolean(data.legacyClaimed),
+        legacyClaimConfigured: Boolean(data.legacyClaimConfigured),
+      });
+      if (data.settings) setSettings(data.settings);
+      if (data.budgetSummary) {
+        setBudget({
+          totalSpent: data.budgetSummary.totalSpent || 0,
+          monthlyBudget: data.budgetSummary.monthlyBudget,
+          remainingBudget: data.budgetSummary.remainingBudget,
+          percentUsed: data.budgetSummary.percentUsed,
+        });
+      }
+      await fetchExpenses();
+      const r = data.report;
+      setClaimFeedback({
+        type: "success",
+        text: r
+          ? `Imported ${r.inserted} entries (total ${formatINR(r.afterTotal)}). Original JSON files were left untouched.`
+          : "Existing expenses imported safely.",
+      });
+    } catch (err) {
+      setClaimFeedback({ type: "error", text: err.message || "Import failed." });
+    } finally {
+      setClaimingLegacy(false);
+    }
+  }
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
@@ -171,6 +307,7 @@ export default function App() {
 
       const res = await fetch(`${API_BASE}/api/expense/voice`, {
         method: "POST",
+        credentials: "include",
         body: formData,
       });
 
@@ -219,6 +356,7 @@ export default function App() {
 
       const res = await fetch(`${API_BASE}/api/expense/receipt`, {
         method: "POST",
+        credentials: "include",
         body: formData,
       });
       const data = await res.json().catch(() => ({}));
@@ -241,6 +379,7 @@ export default function App() {
       const res = await fetch(`${API_BASE}/api/expenses`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           ...entry,
           languageCode: resolvedUiLang,
@@ -274,6 +413,7 @@ export default function App() {
     try {
       const res = await fetch(`${API_BASE}/api/expenses/${encodeURIComponent(id)}`, {
         method: "DELETE",
+        credentials: "include",
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -318,6 +458,7 @@ export default function App() {
       const res = await fetch(`${API_BASE}/api/budget`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ monthlyBudget: parsed }),
       });
       const data = await res.json().catch(() => ({}));
@@ -381,6 +522,27 @@ export default function App() {
   const headerGreeting = getGreeting(resolvedUiLang, undefined, dayPart);
   const GreetingIcon = dayPart === "evening" ? Sunset : dayPart === "night" ? Moon : Sun;
 
+  if (authLoading) {
+    return (
+      <div className="min-h-screen w-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface festive-canvas-bg flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3">
+          <img
+            src="/dhanamitra-logo-round.png"
+            alt="DhanaMitra logo"
+            className="w-16 h-16 rounded-full object-cover bg-white ring-2 ring-light-outline/80 dark:ring-dark-outline shadow-sm"
+          />
+          <p className="text-sm font-medium text-light-on-surface-muted dark:text-dark-on-surface-muted">
+            Loading DhanaMitra...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+  }
+
   return (
     <div className="min-h-screen w-full overflow-x-clip bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface festive-canvas-bg">
       <div className="min-h-screen w-full max-w-7xl mx-auto relative flex flex-col pb-24">
@@ -430,6 +592,16 @@ export default function App() {
                   />
                   <span>{headerGreeting}</span>
                 </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title={`Sign out (${user.name})`}
+                  aria-label={`Sign out (${user.name})`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-light-on-surface-subtle dark:text-dark-on-surface-subtle hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span className="hidden md:inline max-w-[100px] truncate">{user.name}</span>
+                  <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
                 <ThemeToggle />
               </div>
             </div>
@@ -464,6 +636,62 @@ export default function App() {
 
         {/* Main Content — fluid 1-col phone -> 2-col tablet/desktop */}
         <main className="px-4 sm:px-6 lg:px-8 flex flex-col gap-5 w-full">
+          {((legacyStatus.hasLegacyData && !legacyStatus.legacyClaimed) || claimFeedback.text) && (
+            <section className="rounded-3xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-4 shadow-xs flex flex-col gap-2.5">
+              {legacyStatus.hasLegacyData && !legacyStatus.legacyClaimed && (
+                <>
+                  <div className="flex items-start gap-2.5">
+                    <Database
+                      className="w-4 h-4 mt-0.5 text-light-primary dark:text-dark-primary shrink-0"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-semibold text-light-on-surface-card dark:text-dark-on-surface-card">
+                        Import existing local expenses?
+                      </h2>
+                      <p className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted leading-relaxed">
+                        {legacyStatus.legacyClaimConfigured
+                          ? "One-time import from expenses.json into your account. Enter LEGACY_CLAIM_CODE from backend/.env. Original JSON files remain untouched."
+                          : "Existing expenses.json found. Set LEGACY_CLAIM_CODE in backend/.env and restart the server to claim them securely."}
+                      </p>
+                    </div>
+                  </div>
+                  {legacyStatus.legacyClaimConfigured && (
+                    <form
+                      onSubmit={handleClaimLegacy}
+                      className="flex flex-col sm:flex-row gap-2"
+                    >
+                      <input
+                        type="password"
+                        value={claimCode}
+                        onChange={(e) => setClaimCode(e.target.value)}
+                        placeholder="Enter setup code"
+                        className="flex-1 rounded-2xl border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary"
+                      />
+                      <button
+                        type="submit"
+                        disabled={claimingLegacy}
+                        className="rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2 text-xs font-semibold hover:opacity-95 disabled:opacity-60 cursor-pointer shrink-0"
+                      >
+                        {claimingLegacy ? "Importing..." : "Import expenses"}
+                      </button>
+                    </form>
+                  )}
+                </>
+              )}
+              {claimFeedback.text && (
+                <p
+                  className={`text-xs font-medium ${
+                    claimFeedback.type === "error"
+                      ? "text-light-on-error-soft dark:text-dark-on-error-soft"
+                      : "text-light-india-green dark:text-dark-india-green"
+                  }`}
+                >
+                  {claimFeedback.text}
+                </p>
+              )}
+            </section>
+          )}
           {activeTab === "home" && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 lg:gap-6 items-start w-full">
               {/* Left column: Budget + Hero Mic + Transcript/Coach Reply */}

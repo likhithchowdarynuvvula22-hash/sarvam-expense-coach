@@ -1,6 +1,12 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as webpush from "web-push";
+import {
+  ensureUserSettings,
+  getUserExpenses,
+  updateUserSettingsRow,
+} from "./db.js";
 import {
   formatDailyPushBody,
   formatTestPushBody,
@@ -11,27 +17,7 @@ import {
 const IST_TIMEZONE = "Asia/Kolkata";
 const FIXED_BILL_CATEGORIES = new Set(["Bills & Utilities"]);
 
-const DEFAULT_SETTINGS = {
-  dailyEnabled: true,
-  dailyTime: "21:00",
-  weeklyEnabled: true,
-  weeklyTime: "20:00",
-  dailyLimit: 500,
-  monthlyBudget: Number(process.env.MONTHLY_BUDGET) || 25000,
-  preferredLanguage: "unknown",
-  lastDetectedLanguage: null,
-  lastCheckinDate: null,
-  streak: 0,
-};
-
 export const MAX_MONTHLY_BUDGET = 10_000_000; // ₹1 crore sensible max
-
-const DEFAULT_STATE = {
-  lastDailySentDate: null,
-  lastWeeklySentWeek: null,
-};
-
-const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 const istDateFmt = new Intl.DateTimeFormat("en-CA", {
   timeZone: IST_TIMEZONE,
@@ -171,10 +157,19 @@ async function writeJsonFile(filePath, data) {
   await fs.writeFile(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
 }
 
-export function createPushService({ dataDir, readExpenses }) {
-  const settingsFile = path.join(dataDir, "settings.json");
-  const subsFile = path.join(dataDir, "push-subscriptions.json");
-  const stateFile = path.join(dataDir, "push-state.json");
+function rowToSubscription(row) {
+  return {
+    endpoint: row.endpoint,
+    expirationTime: row.expiration_time ?? null,
+    keys: {
+      p256dh: row.p256dh,
+      auth: row.auth,
+    },
+    updatedAt: row.updated_at,
+  };
+}
+
+export function createPushService({ dataDir, db }) {
   const vapidFile = path.join(dataDir, "vapid-keys.json");
 
   let publicKey = null;
@@ -206,57 +201,23 @@ export function createPushService({ dataDir, readExpenses }) {
     return publicKey;
   }
 
-  async function getSettings() {
-    const stored = await readJsonFile(settingsFile, {});
-    return { ...DEFAULT_SETTINGS, ...stored };
+  function getSettings(userId) {
+    return ensureUserSettings(db, userId);
   }
 
-  async function updateSettings(patch) {
-    const current = await getSettings();
-    const next = { ...current };
-
-    if (typeof patch.dailyEnabled === "boolean") next.dailyEnabled = patch.dailyEnabled;
-    if (typeof patch.weeklyEnabled === "boolean") next.weeklyEnabled = patch.weeklyEnabled;
-    if (typeof patch.dailyTime === "string" && TIME_RE.test(patch.dailyTime.trim())) {
-      next.dailyTime = patch.dailyTime.trim();
-    }
-    if (typeof patch.weeklyTime === "string" && TIME_RE.test(patch.weeklyTime.trim())) {
-      next.weeklyTime = patch.weeklyTime.trim();
-    }
-    if (patch.dailyLimit !== undefined) {
-      const num = Number(patch.dailyLimit);
-      if (Number.isFinite(num) && num >= 50 && num <= 100000) {
-        next.dailyLimit = Math.round(num);
-      }
-    }
-    if (patch.monthlyBudget !== undefined) {
-      const num = Number(patch.monthlyBudget);
-      if (Number.isFinite(num) && num > 0 && num <= MAX_MONTHLY_BUDGET) {
-        next.monthlyBudget = Number(num.toFixed(2));
-      }
-    }
-    if (typeof patch.preferredLanguage === "string" && patch.preferredLanguage.trim()) {
-      next.preferredLanguage = patch.preferredLanguage.trim();
-    }
-    if (typeof patch.lastDetectedLanguage === "string" && patch.lastDetectedLanguage.trim()) {
-      next.lastDetectedLanguage = patch.lastDetectedLanguage.trim();
-    }
-
-    await writeJsonFile(settingsFile, next);
-    return next;
+  function updateSettings(userId, patch) {
+    return updateUserSettingsRow(db, userId, patch);
   }
 
-  async function setLastDetectedLanguage(lang) {
-    if (!lang || lang === "unknown") return getSettings();
-    const current = await getSettings();
+  function setLastDetectedLanguage(userId, lang) {
+    if (!lang || lang === "unknown") return getSettings(userId);
+    const current = getSettings(userId);
     if (current.lastDetectedLanguage === lang) return current;
-    const next = { ...current, lastDetectedLanguage: lang };
-    await writeJsonFile(settingsFile, next);
-    return next;
+    return updateUserSettingsRow(db, userId, { lastDetectedLanguage: lang });
   }
 
-  async function markDailyCheckinDone() {
-    const current = await getSettings();
+  function markDailyCheckinDone(userId) {
+    const current = getSettings(userId);
     const { ymd: todayIst } = getIstNowParts();
     if (current.lastCheckinDate === todayIst) {
       return { settings: current, alreadyCheckedIn: true };
@@ -264,55 +225,92 @@ export function createPushService({ dataDir, readExpenses }) {
 
     const yesterdayIst = addDaysYmd(todayIst, -1);
     const nextStreak = current.lastCheckinDate === yesterdayIst ? (current.streak || 0) + 1 : 1;
-    const next = {
-      ...current,
+    const next = updateUserSettingsRow(db, userId, {
       lastCheckinDate: todayIst,
       streak: nextStreak,
-    };
-    await writeJsonFile(settingsFile, next);
+    });
     return { settings: next, alreadyCheckedIn: false };
   }
 
-  async function getSubscriptions() {
-    const list = await readJsonFile(subsFile, []);
-    return Array.isArray(list) ? list : [];
+  function getSubscriptions(userId) {
+    const rows = db
+      .prepare(`SELECT * FROM push_subscriptions WHERE user_id = ?`)
+      .all(userId);
+    return rows.map(rowToSubscription);
   }
 
-  async function saveSubscription(sub) {
+  function saveSubscription(userId, sub) {
     if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) {
       const err = new Error("Invalid push subscription object.");
       err.statusCode = 400;
       throw err;
     }
 
-    const list = await getSubscriptions();
-    const deduped = list.filter((item) => item.endpoint !== sub.endpoint);
-    deduped.push({
-      endpoint: sub.endpoint,
-      expirationTime: sub.expirationTime ?? null,
-      keys: sub.keys,
-      updatedAt: new Date().toISOString(),
-    });
-    await writeJsonFile(subsFile, deduped);
-    return { count: deduped.length };
+    const id = crypto.randomUUID();
+    const updatedAt = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO push_subscriptions (id, user_id, endpoint, expiration_time, p256dh, auth, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(endpoint) DO UPDATE SET
+         user_id = excluded.user_id,
+         expiration_time = excluded.expiration_time,
+         p256dh = excluded.p256dh,
+         auth = excluded.auth,
+         updated_at = excluded.updated_at`,
+    ).run(
+      id,
+      userId,
+      sub.endpoint,
+      sub.expirationTime ?? null,
+      sub.keys.p256dh,
+      sub.keys.auth,
+      updatedAt,
+    );
+
+    return { count: getSubscriptions(userId).length };
   }
 
-  async function removeSubscription(endpoint) {
-    if (!endpoint) return { count: (await getSubscriptions()).length };
-    const list = await getSubscriptions();
-    const filtered = list.filter((item) => item.endpoint !== endpoint);
-    await writeJsonFile(subsFile, filtered);
-    return { count: filtered.length };
+  function removeSubscription(userId, endpoint) {
+    if (endpoint) {
+      db.prepare(`DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?`).run(
+        userId,
+        endpoint,
+      );
+    }
+    return { count: getSubscriptions(userId).length };
   }
 
-  async function sendPayloadToAll(payload) {
-    const list = await getSubscriptions();
+  function getUserPushState(userId) {
+    const row = db
+      .prepare(`SELECT * FROM push_state WHERE user_id = ?`)
+      .get(userId);
+    return {
+      lastDailySentDate: row?.last_daily_sent_date || null,
+      lastWeeklySentWeek: row?.last_weekly_sent_week || null,
+    };
+  }
+
+  function saveUserPushState(userId, state) {
+    db.prepare(
+      `INSERT INTO push_state (user_id, last_daily_sent_date, last_weekly_sent_week)
+       VALUES (?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         last_daily_sent_date = excluded.last_daily_sent_date,
+         last_weekly_sent_week = excluded.last_weekly_sent_week`,
+    ).run(
+      userId,
+      state.lastDailySentDate ?? null,
+      state.lastWeeklySentWeek ?? null,
+    );
+  }
+
+  async function sendPayloadToUser(userId, payload) {
+    const list = getSubscriptions(userId);
     if (list.length === 0) {
       return { sent: 0, failed: 0, removed: 0 };
     }
 
     const jsonPayload = JSON.stringify(payload);
-    const active = [];
     let sent = 0;
     let failed = 0;
     let removed = 0;
@@ -321,28 +319,24 @@ export function createPushService({ dataDir, readExpenses }) {
       try {
         await webpush.sendNotification(sub, jsonPayload);
         sent += 1;
-        active.push(sub);
       } catch (err) {
         const status = err?.statusCode;
         if (status === 404 || status === 410) {
           removed += 1;
+          removeSubscription(userId, sub.endpoint);
         } else {
           failed += 1;
-          active.push(sub);
           console.warn("Web Push delivery failed:", status || err?.message);
         }
       }
     }
 
-    if (removed > 0) {
-      await writeJsonFile(subsFile, active);
-    }
-
     return { sent, failed, removed };
   }
 
-  async function sendTestReminder(targetEndpoint = null) {
-    const [settings, expenses] = await Promise.all([getSettings(), readExpenses()]);
+  async function sendTestReminder(userId, targetEndpoint = null) {
+    const settings = getSettings(userId);
+    const expenses = getUserExpenses(db, userId);
     const now = new Date();
     const summary = computeCheckinSummary(expenses, settings.dailyLimit, now);
     const lang = resolveUiLanguage(settings.preferredLanguage, settings.lastDetectedLanguage);
@@ -359,7 +353,7 @@ export function createPushService({ dataDir, readExpenses }) {
     };
 
     if (targetEndpoint) {
-      const list = await getSubscriptions();
+      const list = getSubscriptions(userId);
       const target = list.find((s) => s.endpoint === targetEndpoint);
       if (target) {
         try {
@@ -367,7 +361,7 @@ export function createPushService({ dataDir, readExpenses }) {
           return { sent: 1, failed: 0, removed: 0, preview: payload };
         } catch (err) {
           if (err?.statusCode === 404 || err?.statusCode === 410) {
-            await removeSubscription(targetEndpoint);
+            removeSubscription(userId, targetEndpoint);
             return { sent: 0, failed: 0, removed: 1, preview: payload };
           }
           throw err;
@@ -375,79 +369,79 @@ export function createPushService({ dataDir, readExpenses }) {
       }
     }
 
-    const stats = await sendPayloadToAll(payload);
+    const stats = await sendPayloadToUser(userId, payload);
     return { ...stats, preview: payload };
   }
 
   async function runSchedulerTick(now = new Date()) {
-    const [settings, state] = await Promise.all([
-      getSettings(),
-      readJsonFile(stateFile, DEFAULT_STATE),
-    ]);
     const { ymd, time, weekday } = getIstNowParts(now);
-
-    let stateDirty = false;
-
-    const lang = resolveUiLanguage(settings.preferredLanguage, settings.lastDetectedLanguage);
-
-    // Daily check-in (IST) — fires once per calendar day at dailyTime
-    if (
-      settings.dailyEnabled &&
-      time === settings.dailyTime &&
-      state.lastDailySentDate !== ymd
-    ) {
-      const expenses = await readExpenses();
-      const summary = computeCheckinSummary(expenses, settings.dailyLimit, now);
-      const body = formatDailyPushBody(lang, summary, now);
-
-      const result = await sendPayloadToAll({
-        title: `DhanaMitra · Daily Check-in`,
-        body,
-        lang,
-        tag: `dhanamitra-daily-${ymd}`,
-        url: "/?tab=checkin&view=daily",
-        type: "daily",
-      });
-
-      state.lastDailySentDate = ymd;
-      stateDirty = true;
-      console.log(`[Push Scheduler] Daily check-in ${ymd} ${time} IST (${lang}):`, result);
-    }
-
-    // Weekly Sunday check-in (IST) — fires once per Mon-Sun week on Sunday at weeklyTime
     const weekKey = getIstMondayKey(ymd);
-    if (
-      settings.weeklyEnabled &&
-      weekday === "Sun" &&
-      time === settings.weeklyTime &&
-      state.lastWeeklySentWeek !== weekKey
-    ) {
-      const expenses = await readExpenses();
-      const summary = computeCheckinSummary(expenses, settings.dailyLimit, now);
-      const body = formatWeeklyPushBody(lang, summary, now);
 
-      const result = await sendPayloadToAll({
-        title: `DhanaMitra · Weekly Summary`,
-        body,
-        lang,
-        tag: `dhanamitra-weekly-${weekKey}`,
-        url: "/?tab=checkin&view=weekly",
-        type: "weekly",
-      });
+    const userRows = db
+      .prepare(`SELECT DISTINCT user_id FROM push_subscriptions`)
+      .all();
 
-      state.lastWeeklySentWeek = weekKey;
-      stateDirty = true;
-      console.log(`[Push Scheduler] Weekly check-in ${weekKey} ${time} IST (${lang}):`, result);
-    }
+    for (const { user_id: userId } of userRows) {
+      const settings = getSettings(userId);
+      const state = getUserPushState(userId);
+      const lang = resolveUiLanguage(settings.preferredLanguage, settings.lastDetectedLanguage);
+      let stateDirty = false;
 
-    if (stateDirty) {
-      await writeJsonFile(stateFile, state);
+      if (
+        settings.dailyEnabled &&
+        time === settings.dailyTime &&
+        state.lastDailySentDate !== ymd
+      ) {
+        const expenses = getUserExpenses(db, userId);
+        const summary = computeCheckinSummary(expenses, settings.dailyLimit, now);
+        const body = formatDailyPushBody(lang, summary, now);
+
+        const result = await sendPayloadToUser(userId, {
+          title: `DhanaMitra · Daily Check-in`,
+          body,
+          lang,
+          tag: `dhanamitra-daily-${ymd}`,
+          url: "/?tab=checkin&view=daily",
+          type: "daily",
+        });
+
+        state.lastDailySentDate = ymd;
+        stateDirty = true;
+        console.log(`[Push Scheduler] Daily check-in ${ymd} ${time} IST (${lang}):`, result);
+      }
+
+      if (
+        settings.weeklyEnabled &&
+        weekday === "Sun" &&
+        time === settings.weeklyTime &&
+        state.lastWeeklySentWeek !== weekKey
+      ) {
+        const expenses = getUserExpenses(db, userId);
+        const summary = computeCheckinSummary(expenses, settings.dailyLimit, now);
+        const body = formatWeeklyPushBody(lang, summary, now);
+
+        const result = await sendPayloadToUser(userId, {
+          title: `DhanaMitra · Weekly Summary`,
+          body,
+          lang,
+          tag: `dhanamitra-weekly-${weekKey}`,
+          url: "/?tab=checkin&view=weekly",
+          type: "weekly",
+        });
+
+        state.lastWeeklySentWeek = weekKey;
+        stateDirty = true;
+        console.log(`[Push Scheduler] Weekly check-in ${weekKey} ${time} IST (${lang}):`, result);
+      }
+
+      if (stateDirty) {
+        saveUserPushState(userId, state);
+      }
     }
   }
 
   function startScheduler() {
     if (schedulerTimer) return;
-    // Check every 30 seconds in Asia/Kolkata time; persisted push-state prevents duplicates.
     schedulerTimer = setInterval(() => {
       runSchedulerTick().catch((err) => {
         console.warn("[Push Scheduler] tick error:", err?.message || err);
@@ -461,10 +455,6 @@ export function createPushService({ dataDir, readExpenses }) {
       clearInterval(schedulerTimer);
       schedulerTimer = null;
     }
-  }
-
-  async function getState() {
-    return readJsonFile(stateFile, DEFAULT_STATE);
   }
 
   return {
@@ -481,6 +471,5 @@ export function createPushService({ dataDir, readExpenses }) {
     runSchedulerTick,
     startScheduler,
     stopScheduler,
-    getState,
   };
 }

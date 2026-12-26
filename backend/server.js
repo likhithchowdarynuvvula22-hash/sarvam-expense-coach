@@ -8,6 +8,30 @@ import express from "express";
 import multer from "multer";
 import { SarvamAIClient } from "sarvamai";
 import {
+  claimLegacyDataForUser,
+  deleteUserExpense,
+  ensureUserSettings,
+  getMeta,
+  getUserExpenses,
+  hasLegacyJsonFiles,
+  initDatabase,
+  insertExpense,
+  updateUserSettingsRow,
+} from "./db.js";
+import {
+  clearSessionCookie,
+  createAuthAttemptLimiter,
+  createSession,
+  getUserFromSessionToken,
+  hashPassword,
+  parseCookies,
+  revokeSession,
+  SESSION_COOKIE_NAME,
+  setSessionCookie,
+  timingSafeEqualString,
+  verifyPassword,
+} from "./auth.js";
+import {
   computeCheckinSummary,
   createPushService,
   MAX_MONTHLY_BUDGET,
@@ -32,7 +56,39 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 5000;
 const MONTHLY_BUDGET = Number(process.env.MONTHLY_BUDGET) || 25000;
 const DATA_DIR = path.join(__dirname, "data");
-const EXPENSES_FILE = path.join(DATA_DIR, "expenses.json");
+const DATABASE_PATH = process.env.DATABASE_PATH
+  ? path.resolve(process.env.DATABASE_PATH)
+  : path.join(DATA_DIR, "dhanamitra.db");
+
+const db = initDatabase(DATABASE_PATH);
+const authLimiter = createAuthAttemptLimiter({ maxAttempts: 5, windowMs: 15 * 60_000 });
+
+function isLegacyClaimConfigured() {
+  const code = process.env.LEGACY_CLAIM_CODE?.trim();
+  return Boolean(code && code !== "set_a_strong_random_setup_code_here");
+}
+
+function getLegacyStatus() {
+  const hasLegacyData = hasLegacyJsonFiles(DATA_DIR);
+  const claimedBy = getMeta(db, "legacy_data_claimed_by");
+  return {
+    hasLegacyData,
+    legacyClaimed: Boolean(claimedBy),
+    legacyClaimConfigured: isLegacyClaimConfigured(),
+  };
+}
+
+function requireAuth(req, res, next) {
+  const cookies = parseCookies(req.headers.cookie || "");
+  const token = cookies[SESSION_COOKIE_NAME];
+  const user = getUserFromSessionToken(db, token);
+  if (!user) {
+    return res.status(401).json({ error: "Please sign in to continue." });
+  }
+  req.user = user;
+  req.sessionToken = token;
+  next();
+}
 
 const ALLOWED_CATEGORIES = [
   "Food & Dining",
@@ -166,31 +222,9 @@ function getSarvamClient() {
   return sarvamClient;
 }
 
-async function ensureExpensesFile() {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  try {
-    await fs.access(EXPENSES_FILE);
-  } catch {
-    await fs.writeFile(EXPENSES_FILE, "[]\n", "utf8");
-  }
-}
-
-async function readExpenses() {
-  await ensureExpensesFile();
-  const raw = await fs.readFile(EXPENSES_FILE, "utf8");
-  if (!raw.trim()) return [];
-  const parsed = JSON.parse(raw);
-  return Array.isArray(parsed) ? parsed : [];
-}
-
-async function writeExpenses(expenses) {
-  await ensureExpensesFile();
-  await fs.writeFile(EXPENSES_FILE, `${JSON.stringify(expenses, null, 2)}\n`, "utf8");
-}
-
 const pushService = createPushService({
   dataDir: DATA_DIR,
-  readExpenses,
+  db,
 });
 
 function getTodayIsoDate() {
@@ -228,12 +262,6 @@ function computeBudgetSummary(expenses, monthlyBudget = MONTHLY_BUDGET) {
     count: expenses.length,
     categoryTotals,
   };
-}
-
-async function getActiveMonthlyBudget() {
-  const settings = await pushService.getSettings();
-  const val = Number(settings.monthlyBudget);
-  return Number.isFinite(val) && val > 0 ? val : MONTHLY_BUDGET;
 }
 
 function extractJsonObject(text) {
@@ -356,29 +384,155 @@ function formatErrorMessage(error) {
   return error.message || "Unexpected server error";
 }
 
-app.get("/api/health", async (_req, res) => {
+app.get("/api/health", (_req, res) => {
   const key = process.env.SARVAM_API_KEY?.trim();
-  const monthlyBudget = await getActiveMonthlyBudget();
   res.json({
     status: "ok",
     hasApiKey: Boolean(key && key !== "your_sarvam_api_key_here"),
-    monthlyBudget,
+    databasePath: path.basename(DATABASE_PATH),
+    ...getLegacyStatus(),
   });
 });
 
-app.get("/api/expenses", async (_req, res) => {
+// ---- Auth Routes ----
+app.post("/api/auth/register", (req, res) => {
   try {
-    const [expenses, monthlyBudget] = await Promise.all([
-      readExpenses(),
-      getActiveMonthlyBudget(),
-    ]);
-    const sorted = [...expenses].sort((a, b) =>
-      String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)),
-    );
-    const budgetSummary = computeBudgetSummary(sorted, monthlyBudget);
+    const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 60) : "";
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+
+    if (!authLimiter.check(req, res, `register:${email}`)) return;
+
+    if (!name) {
+      return res.status(400).json({ error: "Please enter your name." });
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: "Please enter a valid email address." });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ error: "Password must be at least 8 characters." });
+    }
+
+    const existing = db.prepare(`SELECT id FROM users WHERE email = ?`).get(email);
+    if (existing) {
+      authLimiter.recordFailure(req, `register:${email}`);
+      return res.status(409).json({ error: "An account with this email already exists." });
+    }
+
+    const userId = crypto.randomUUID();
+    const passwordHash = hashPassword(password);
+    const createdAt = new Date().toISOString();
+
+    db.prepare(
+      `INSERT INTO users (id, name, email, password_hash, created_at) VALUES (?, ?, ?, ?, ?)`,
+    ).run(userId, name, email, passwordHash, createdAt);
+    ensureUserSettings(db, userId);
+
+    const { token } = createSession(db, userId);
+    setSessionCookie(req, res, token);
+    authLimiter.clear(req, `register:${email}`);
+
+    res.status(201).json({
+      user: { id: userId, name, email, createdAt },
+      ...getLegacyStatus(),
+    });
+  } catch (error) {
+    console.error("POST /api/auth/register error:", error);
+    res.status(500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/auth/login", (req, res) => {
+  try {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+
+    if (!authLimiter.check(req, res, email)) return;
+
+    const row = db.prepare(`SELECT * FROM users WHERE email = ?`).get(email);
+    if (!row || !verifyPassword(password, row.password_hash)) {
+      authLimiter.recordFailure(req, email);
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+
+    authLimiter.clear(req, email);
+    const { token } = createSession(db, row.id);
+    setSessionCookie(req, res, token);
 
     res.json({
-      expenses: sorted,
+      user: {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        createdAt: row.created_at,
+      },
+      ...getLegacyStatus(),
+    });
+  } catch (error) {
+    console.error("POST /api/auth/login error:", error);
+    res.status(500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  const cookies = parseCookies(req.headers.cookie || "");
+  revokeSession(db, cookies[SESSION_COOKIE_NAME]);
+  clearSessionCookie(req, res);
+  res.json({ ok: true });
+});
+
+app.get("/api/auth/me", requireAuth, (req, res) => {
+  res.json({
+    user: req.user,
+    ...getLegacyStatus(),
+  });
+});
+
+app.post("/api/auth/claim-legacy", requireAuth, async (req, res) => {
+  try {
+    const rateKey = `claim:${req.user.id}`;
+    if (!authLimiter.check(req, res, rateKey)) return;
+
+    const expectedCode = process.env.LEGACY_CLAIM_CODE?.trim();
+    if (!isLegacyClaimConfigured()) {
+      return res.status(503).json({
+        error: "LEGACY_CLAIM_CODE is not configured in backend/.env.",
+      });
+    }
+
+    const providedCode = typeof req.body?.setupCode === "string" ? req.body.setupCode.trim() : "";
+    if (!timingSafeEqualString(providedCode, expectedCode)) {
+      authLimiter.recordFailure(req, rateKey);
+      return res.status(403).json({ error: "Invalid setup code." });
+    }
+
+    authLimiter.clear(req, rateKey);
+    const report = await claimLegacyDataForUser(db, DATA_DIR, req.user.id);
+    const settings = ensureUserSettings(db, req.user.id);
+    const expenses = getUserExpenses(db, req.user.id);
+    const budgetSummary = computeBudgetSummary(expenses, settings.monthlyBudget);
+
+    res.json({
+      ok: true,
+      report,
+      settings,
+      budgetSummary,
+      ...getLegacyStatus(),
+    });
+  } catch (error) {
+    const status = error.statusCode || 500;
+    res.status(status).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.get("/api/expenses", requireAuth, (req, res) => {
+  try {
+    const expenses = getUserExpenses(db, req.user.id);
+    const settings = ensureUserSettings(db, req.user.id);
+    const budgetSummary = computeBudgetSummary(expenses, settings.monthlyBudget);
+
+    res.json({
+      expenses,
       categoryTotals: budgetSummary.categoryTotals,
       totalSpent: budgetSummary.totalSpent,
       monthlyBudget: budgetSummary.monthlyBudget,
@@ -393,7 +547,7 @@ app.get("/api/expenses", async (_req, res) => {
   }
 });
 
-app.put("/api/budget", async (req, res) => {
+app.put("/api/budget", requireAuth, (req, res) => {
   try {
     const raw = req.body?.monthlyBudget;
     const amount = Number(raw);
@@ -415,10 +569,10 @@ app.put("/api/budget", async (req, res) => {
     }
 
     const roundedBudget = Number(amount.toFixed(2));
-    const [settings, expenses] = await Promise.all([
-      pushService.updateSettings({ monthlyBudget: roundedBudget }),
-      readExpenses(),
-    ]);
+    const settings = updateUserSettingsRow(db, req.user.id, {
+      monthlyBudget: roundedBudget,
+    });
+    const expenses = getUserExpenses(db, req.user.id);
     const budgetSummary = computeBudgetSummary(expenses, roundedBudget);
 
     res.json({
@@ -432,28 +586,22 @@ app.put("/api/budget", async (req, res) => {
   }
 });
 
-app.delete("/api/expenses/:id", async (req, res) => {
+app.delete("/api/expenses/:id", requireAuth, (req, res) => {
   try {
     const { id } = req.params;
-    const [expenses, monthlyBudget] = await Promise.all([
-      readExpenses(),
-      getActiveMonthlyBudget(),
-    ]);
-    const filtered = expenses.filter((item) => item.id !== id);
+    const deleted = deleteUserExpense(db, req.user.id, id);
 
-    if (filtered.length === expenses.length) {
+    if (!deleted) {
       return res.status(404).json({ error: "Expense not found" });
     }
 
-    await writeExpenses(filtered);
-    const sorted = [...filtered].sort((a, b) =>
-      String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)),
-    );
-    const budgetSummary = computeBudgetSummary(sorted, monthlyBudget);
+    const expenses = getUserExpenses(db, req.user.id);
+    const settings = ensureUserSettings(db, req.user.id);
+    const budgetSummary = computeBudgetSummary(expenses, settings.monthlyBudget);
 
     res.json({
       deletedId: id,
-      expenses: sorted,
+      expenses,
       budgetSummary,
     });
   } catch (error) {
@@ -462,7 +610,7 @@ app.delete("/api/expenses/:id", async (req, res) => {
   }
 });
 
-app.post("/api/expenses", async (req, res) => {
+app.post("/api/expenses", requireAuth, (req, res) => {
   try {
     const rawAmount = Number(req.body?.amount);
     if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
@@ -486,13 +634,7 @@ app.post("/api/expenses", async (req, res) => {
       return res.status(400).json({ error: "Please enter a valid date (DD/MM/YYYY or YYYY-MM-DD)." });
     }
 
-    const [existingExpenses, activeMonthlyBudget] = await Promise.all([
-      readExpenses(),
-      getActiveMonthlyBudget(),
-    ]);
-
-    const newExpense = {
-      id: crypto.randomUUID(),
+    const newExpense = insertExpense(db, req.user.id, {
       amount: Number(rawAmount.toFixed(2)),
       merchant,
       category,
@@ -501,17 +643,17 @@ app.post("/api/expenses", async (req, res) => {
         typeof req.body?.nudge === "string" && req.body.nudge.trim()
           ? req.body.nudge.trim().slice(0, 220)
           : "Logged from scanned bill.",
-      source: "receipt",
+      source: req.body?.source || "receipt",
+      isPrivate: Boolean(req.body?.isPrivate),
       languageCode:
         typeof req.body?.languageCode === "string" && req.body.languageCode.trim()
           ? req.body.languageCode.trim()
           : "en-IN",
-      createdAt: new Date().toISOString(),
-    };
+    });
 
-    const updatedExpenses = [newExpense, ...existingExpenses];
-    await writeExpenses(updatedExpenses);
-    const budgetSummary = computeBudgetSummary(updatedExpenses, activeMonthlyBudget);
+    const expenses = getUserExpenses(db, req.user.id);
+    const settings = ensureUserSettings(db, req.user.id);
+    const budgetSummary = computeBudgetSummary(expenses, settings.monthlyBudget);
 
     res.status(201).json({ expense: newExpense, budgetSummary });
   } catch (error) {
@@ -522,6 +664,7 @@ app.post("/api/expenses", async (req, res) => {
 
 app.post(
   "/api/expense/receipt",
+  requireAuth,
   receiptRateLimit,
   receiptUpload.single("receipt"),
   async (req, res) => {
@@ -567,7 +710,7 @@ app.post(
         docResult.result,
         docResult.annotations,
       );
-      const existingExpenses = await readExpenses();
+      const existingExpenses = getUserExpenses(db, req.user.id);
       const duplicateWarnings = findPossibleDuplicates(
         normalized.extracted,
         existingExpenses,
@@ -593,7 +736,7 @@ app.post(
   },
 );
 
-app.post("/api/expense/voice", upload.any(), async (req, res) => {
+app.post("/api/expense/voice", requireAuth, upload.any(), async (req, res) => {
   try {
     const client = getSarvamClient();
 
@@ -640,10 +783,9 @@ app.post("/api/expense/voice", upload.any(), async (req, res) => {
     }
 
     // Load current spend context so sarvam-105b can give a budget-aware coaching nudge
-    const [existingExpenses, activeMonthlyBudget] = await Promise.all([
-      readExpenses(),
-      getActiveMonthlyBudget(),
-    ]);
+    const existingExpenses = getUserExpenses(db, req.user.id);
+    const activeSettings = ensureUserSettings(db, req.user.id);
+    const activeMonthlyBudget = activeSettings.monthlyBudget;
     const currentBudget = computeBudgetSummary(existingExpenses, activeMonthlyBudget);
     const today = getTodayIsoDate();
 
@@ -700,17 +842,16 @@ app.post("/api/expense/voice", upload.any(), async (req, res) => {
     const rawParsed = extractJsonObject(llmContent);
     const parsed = normalizeExpense(rawParsed);
 
-    // 3) Save transaction to local JSON store (data/expenses.json)
-    const newExpense = {
-      id: crypto.randomUUID(),
+    // 3) Save transaction to SQLite scoped to this user
+    const newExpense = insertExpense(db, req.user.id, {
       ...parsed,
       transcript,
       languageCode: replyLang,
-      createdAt: new Date().toISOString(),
-    };
+      source: "voice",
+      isPrivate: false,
+    });
 
-    const updatedExpenses = [newExpense, ...existingExpenses];
-    await writeExpenses(updatedExpenses);
+    const updatedExpenses = getUserExpenses(db, req.user.id);
     const updatedBudgetSummary = computeBudgetSummary(
       updatedExpenses,
       activeMonthlyBudget,
@@ -718,7 +859,7 @@ app.post("/api/expense/voice", upload.any(), async (req, res) => {
 
     // Remember detected language on server so Auto-mode greetings & push reminders match
     if (replyLang && replyLang !== "unknown") {
-      pushService.setLastDetectedLanguage(replyLang).catch(() => {});
+      pushService.setLastDetectedLanguage(req.user.id, replyLang);
     }
 
     // 4) Generate short spoken confirmation via Bulbul v4 Flash (ONLY if voice is supported for replyLang)
@@ -781,7 +922,7 @@ app.post("/api/expense/voice", upload.any(), async (req, res) => {
 });
 
 // Check-in Settings & Web Push routes (VAPID private key stays strictly on the server)
-app.get("/api/push/public-key", (_req, res) => {
+app.get("/api/push/public-key", requireAuth, (_req, res) => {
   const publicKey = pushService.getPublicKey();
   if (!publicKey) {
     return res.status(503).json({ error: "Web Push is still initializing." });
@@ -789,13 +930,11 @@ app.get("/api/push/public-key", (_req, res) => {
   res.json({ publicKey });
 });
 
-app.get("/api/settings", async (_req, res) => {
+app.get("/api/settings", requireAuth, (req, res) => {
   try {
-    const [settings, expenses, subs] = await Promise.all([
-      pushService.getSettings(),
-      readExpenses(),
-      pushService.getSubscriptions(),
-    ]);
+    const settings = pushService.getSettings(req.user.id);
+    const expenses = getUserExpenses(db, req.user.id);
+    const subs = pushService.getSubscriptions(req.user.id);
     const checkinSummary = computeCheckinSummary(expenses, settings.dailyLimit);
     res.json({
       settings,
@@ -808,10 +947,10 @@ app.get("/api/settings", async (_req, res) => {
   }
 });
 
-app.put("/api/settings", async (req, res) => {
+app.put("/api/settings", requireAuth, (req, res) => {
   try {
-    const settings = await pushService.updateSettings(req.body || {});
-    const expenses = await readExpenses();
+    const settings = pushService.updateSettings(req.user.id, req.body || {});
+    const expenses = getUserExpenses(db, req.user.id);
     const checkinSummary = computeCheckinSummary(expenses, settings.dailyLimit);
     res.json({ settings, checkinSummary });
   } catch (error) {
@@ -820,10 +959,10 @@ app.put("/api/settings", async (req, res) => {
   }
 });
 
-app.post("/api/checkin/complete", async (_req, res) => {
+app.post("/api/checkin/complete", requireAuth, (req, res) => {
   try {
-    const { settings, alreadyCheckedIn } = await pushService.markDailyCheckinDone();
-    const expenses = await readExpenses();
+    const { settings, alreadyCheckedIn } = pushService.markDailyCheckinDone(req.user.id);
+    const expenses = getUserExpenses(db, req.user.id);
     const checkinSummary = computeCheckinSummary(expenses, settings.dailyLimit);
     res.json({ settings, checkinSummary, alreadyCheckedIn });
   } catch (error) {
@@ -832,10 +971,10 @@ app.post("/api/checkin/complete", async (_req, res) => {
   }
 });
 
-app.post("/api/push/subscribe", async (req, res) => {
+app.post("/api/push/subscribe", requireAuth, (req, res) => {
   try {
     const subscription = req.body?.subscription || req.body;
-    const result = await pushService.saveSubscription(subscription);
+    const result = pushService.saveSubscription(req.user.id, subscription);
     res.status(201).json({ ok: true, subscriptionCount: result.count });
   } catch (error) {
     const status = error.statusCode || 500;
@@ -843,20 +982,20 @@ app.post("/api/push/subscribe", async (req, res) => {
   }
 });
 
-app.delete("/api/push/subscribe", async (req, res) => {
+app.delete("/api/push/subscribe", requireAuth, (req, res) => {
   try {
     const endpoint = req.body?.endpoint;
-    const result = await pushService.removeSubscription(endpoint);
+    const result = pushService.removeSubscription(req.user.id, endpoint);
     res.json({ ok: true, subscriptionCount: result.count });
   } catch (error) {
     res.status(500).json({ error: formatErrorMessage(error) });
   }
 });
 
-app.post("/api/push/test", async (req, res) => {
+app.post("/api/push/test", requireAuth, async (req, res) => {
   try {
     const endpoint = req.body?.endpoint || null;
-    const result = await pushService.sendTestReminder(endpoint);
+    const result = await pushService.sendTestReminder(req.user.id, endpoint);
     res.json(result);
   } catch (error) {
     console.error("POST /api/push/test error:", error);
@@ -883,7 +1022,7 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: formatErrorMessage(err) });
 });
 
-ensureExpensesFile()
+fs.mkdir(DATA_DIR, { recursive: true })
   .then(async () => {
     await pushService.initVapid();
     pushService.startScheduler();

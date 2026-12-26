@@ -169,6 +169,7 @@ export default function CheckInView({
       const res = await fetch(`${API_BASE}/api/settings`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(patch),
       });
       if (!res.ok) throw new Error(await readErrorReason(res, "Could not save reminder settings."));
@@ -220,6 +221,7 @@ export default function CheckInView({
       const res = await fetch(`${API_BASE}/api/push/test`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ endpoint: sub.endpoint }),
       });
       const data = await res.json().catch(() => ({}));
@@ -250,6 +252,7 @@ export default function CheckInView({
     try {
       const res = await fetch(`${API_BASE}/api/checkin/complete`, {
         method: "POST",
+        credentials: "include",
       });
       if (!res.ok) {
         throw new Error(await readErrorReason(res, "Could not complete check-in."));
