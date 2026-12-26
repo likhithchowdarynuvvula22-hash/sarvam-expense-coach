@@ -1,6 +1,6 @@
 <div align="center">
   <img src="./frontend/public/dhanamitra-logo-round.png" alt="DhanaMitra logo" width="112" height="112" />
-  <h1>DhanaMitra (ధనమిత్ర)</h1>
+  <h1>DhanaMitra </h1>
   <p><strong>Your Voice Savings Friend</strong></p>
 </div>
 
