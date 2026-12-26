@@ -27,8 +27,8 @@ self.addEventListener("push", (event) => {
 
   const options = {
     body: payload.body,
-    icon: "/favicon.svg",
-    badge: "/favicon.svg",
+    icon: "/dhanamitra-icon-192.png",
+    badge: "/dhanamitra-icon-192.png",
     tag: payload.tag || "dhanamitra-reminder",
     renotify: Boolean(payload.renotify),
     data: {

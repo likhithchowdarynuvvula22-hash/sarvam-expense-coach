@@ -17,11 +17,14 @@ const DEFAULT_SETTINGS = {
   weeklyEnabled: true,
   weeklyTime: "20:00",
   dailyLimit: 500,
+  monthlyBudget: Number(process.env.MONTHLY_BUDGET) || 25000,
   preferredLanguage: "unknown",
   lastDetectedLanguage: null,
   lastCheckinDate: null,
   streak: 0,
 };
+
+export const MAX_MONTHLY_BUDGET = 10_000_000; // ₹1 crore sensible max
 
 const DEFAULT_STATE = {
   lastDailySentDate: null,
@@ -224,6 +227,12 @@ export function createPushService({ dataDir, readExpenses }) {
       const num = Number(patch.dailyLimit);
       if (Number.isFinite(num) && num >= 50 && num <= 100000) {
         next.dailyLimit = Math.round(num);
+      }
+    }
+    if (patch.monthlyBudget !== undefined) {
+      const num = Number(patch.monthlyBudget);
+      if (Number.isFinite(num) && num > 0 && num <= MAX_MONTHLY_BUDGET) {
+        next.monthlyBudget = Number(num.toFixed(2));
       }
     }
     if (typeof patch.preferredLanguage === "string" && patch.preferredLanguage.trim()) {

@@ -1,20 +1,27 @@
-import { AudioLines, Loader2, Mic, Square, Upload } from "lucide-react";
+import { AudioLines, Camera, Loader2, Mic, ScanLine, Square, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatDuration, LANGUAGE_OPTIONS, SAMPLE_PROMPTS } from "../utils/formatters";
 
 const HOLD_THRESHOLD_MS = 280;
+const RECEIPT_CONSENT_KEY = "dhanamitra-receipt-consent";
+const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+const ALLOWED_RECEIPT_TYPES = new Set(["image/jpeg", "image/png", "application/pdf"]);
 
 export default function VoiceRecorderCard({
   isProcessing,
+  isScanningReceipt = false,
   statusLabel,
   selectedLanguage,
   onAudioReady,
+  onReceiptReady,
   onError,
 }) {
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [holdMode, setHoldMode] = useState(false);
   const [hintText, setHintText] = useState("");
+  const [showScanMenu, setShowScanMenu] = useState(false);
+  const [pendingConsentSource, setPendingConsentSource] = useState(null); // "camera" | "file" | null
 
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
@@ -23,6 +30,8 @@ export default function VoiceRecorderCard({
   const pointerDownTimeRef = useRef(0);
   const startedByPointerRef = useRef(false);
   const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
+  const receiptFileInputRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -171,6 +180,55 @@ export default function VoiceRecorderCard({
     e.target.value = "";
   }
 
+  function hasReceiptConsent() {
+    try {
+      return localStorage.getItem(RECEIPT_CONSENT_KEY) === "accepted";
+    } catch {
+      return false;
+    }
+  }
+
+  function triggerReceiptPicker(source) {
+    setShowScanMenu(false);
+    if (!hasReceiptConsent()) {
+      setPendingConsentSource(source);
+      return;
+    }
+    if (source === "camera") cameraInputRef.current?.click();
+    else receiptFileInputRef.current?.click();
+  }
+
+  function confirmConsentAndOpen() {
+    try {
+      localStorage.setItem(RECEIPT_CONSENT_KEY, "accepted");
+    } catch {
+      // continue even if storage is unavailable
+    }
+    const source = pendingConsentSource;
+    setPendingConsentSource(null);
+    if (source === "camera") cameraInputRef.current?.click();
+    else receiptFileInputRef.current?.click();
+  }
+
+  function handleReceiptFileChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!ALLOWED_RECEIPT_TYPES.has((file.type || "").toLowerCase())) {
+      onError?.("Unsupported bill file type. Please upload a JPG, PNG, or 1–2 page PDF.");
+      return;
+    }
+    if (file.size > MAX_RECEIPT_BYTES) {
+      onError?.("Bill file is too large. Maximum size is 10 MB.");
+      return;
+    }
+
+    onError?.("");
+    setHintText("");
+    onReceiptReady?.(file);
+  }
+
   const activeLang =
     LANGUAGE_OPTIONS.find((lang) => lang.code === selectedLanguage) || LANGUAGE_OPTIONS[0];
 
@@ -281,8 +339,8 @@ export default function VoiceRecorderCard({
         </p>
       )}
 
-      {/* Keep audio file upload working cleanly */}
-      <div className="pt-0.5">
+      {/* Secondary actions: Upload audio clip + Scan bill */}
+      <div className="pt-1 flex flex-wrap items-center justify-center gap-2 relative">
         <input
           ref={fileInputRef}
           type="file"
@@ -290,16 +348,102 @@ export default function VoiceRecorderCard({
           onChange={handleFileChange}
           className="hidden"
         />
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/jpeg,image/png"
+          capture="environment"
+          onChange={handleReceiptFileChange}
+          className="hidden"
+        />
+        <input
+          ref={receiptFileInputRef}
+          type="file"
+          accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf"
+          onChange={handleReceiptFileChange}
+          className="hidden"
+        />
+
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          disabled={isProcessing || isRecording}
-          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors cursor-pointer disabled:opacity-40"
+          disabled={isProcessing || isRecording || isScanningReceipt}
+          className="inline-flex items-center gap-1.5 rounded-full border border-light-outline dark:border-dark-outline bg-light-surface-card dark:bg-dark-surface-card px-3 py-1.5 text-xs font-medium text-light-on-surface-muted dark:text-dark-on-surface-muted hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           <Upload className="w-3.5 h-3.5" aria-hidden="true" />
           Upload audio clip
         </button>
+
+        <button
+          type="button"
+          onClick={() => setShowScanMenu((v) => !v)}
+          disabled={isProcessing || isRecording || isScanningReceipt}
+          className="inline-flex items-center gap-1.5 rounded-full border border-light-outline dark:border-dark-outline bg-light-saffron-soft dark:bg-dark-saffron-soft px-3.5 py-1.5 text-xs font-semibold text-light-on-saffron-soft dark:text-dark-on-saffron-soft hover:bg-light-saffron dark:hover:bg-dark-saffron hover:text-light-on-saffron dark:hover:text-dark-on-saffron transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+        >
+          {isScanningReceipt ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <ScanLine className="w-3.5 h-3.5" aria-hidden="true" />
+          )}
+          <span>{isScanningReceipt ? "Scanning bill..." : "Scan bill"}</span>
+        </button>
+
+        {showScanMenu && !isScanningReceipt && (
+          <div className="w-full flex items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => triggerReceiptPicker("camera")}
+              className="inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3 py-1.5 text-xs font-semibold shadow-xs cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+              Take photo
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerReceiptPicker("file")}
+              className="inline-flex items-center gap-1.5 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline text-light-on-surface dark:text-dark-on-surface px-3 py-1.5 text-xs font-semibold shadow-xs cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+              Upload JPG / PNG / PDF
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* First-upload privacy notice before sending bill to Sarvam */}
+      {pendingConsentSource && (
+        <div
+          role="dialog"
+          aria-modal="false"
+          aria-label="Bill scanning privacy notice"
+          className="w-full mt-2 rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-3.5 text-left flex flex-col gap-2.5 shadow-sm"
+        >
+          <p className="text-xs font-semibold text-light-on-surface dark:text-dark-on-surface">
+            Send bill to Sarvam AI for reading?
+          </p>
+          <p className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted leading-relaxed">
+            Your uploaded photo or 1–2 page PDF is sent to Sarvam AI (Document AI) to read the
+            final total, merchant, date, and category. The file is deleted from the server right
+            after reading, and nothing is saved until you confirm.
+          </p>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setPendingConsentSource(null)}
+              className="rounded-full px-3 py-1.5 text-xs font-semibold bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface dark:text-dark-on-surface cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={confirmConsentAndOpen}
+              className="rounded-full px-3.5 py-1.5 text-xs font-semibold bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary cursor-pointer"
+            >
+              Got it, continue
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

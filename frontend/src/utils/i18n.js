@@ -183,6 +183,19 @@ export const UI_COPY = {
   },
 };
 
+export const BRAND_SCRIPT_NAMES = {
+  "en-IN": null,
+  "te-IN": "ధనమిత్ర",
+  "hi-IN": "धनमित्र",
+  "ta-IN": "தனமித்ரா",
+  "kn-IN": "ಧನಮಿತ್ರ",
+  "ml-IN": "ധനമിത്ര",
+};
+
+export function getBrandScriptName(lang) {
+  return BRAND_SCRIPT_NAMES[lang] || null;
+}
+
 export function getUiCopy(lang) {
   return UI_COPY[SUPPORTED_UI_LANGS.has(lang) ? lang : "en-IN"];
 }

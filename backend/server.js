@@ -7,7 +7,24 @@ import cors from "cors";
 import express from "express";
 import multer from "multer";
 import { SarvamAIClient } from "sarvamai";
-import { computeCheckinSummary, createPushService } from "./pushService.js";
+import {
+  computeCheckinSummary,
+  createPushService,
+  MAX_MONTHLY_BUDGET,
+} from "./pushService.js";
+import {
+  ALLOWED_RECEIPT_EXT,
+  ALLOWED_RECEIPT_MIME,
+  countPdfPages,
+  createRateLimiter,
+  findPossibleDuplicates,
+  LOW_CONFIDENCE_THRESHOLD,
+  MAX_PDF_PAGES,
+  MAX_RECEIPT_BYTES,
+  normalizeExtractedReceipt,
+  parseIndianBillDate,
+  runDocAiReceiptExtract,
+} from "./receiptService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -99,6 +116,37 @@ const upload = multer({
   },
 });
 
+const UPLOADS_DIR = path.join(__dirname, "uploads");
+const receiptUpload = multer({
+  dest: UPLOADS_DIR,
+  limits: {
+    fileSize: MAX_RECEIPT_BYTES,
+    files: 1,
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const mimeOk = ALLOWED_RECEIPT_MIME.has((file.mimetype || "").toLowerCase());
+    const extOk = !ext || ALLOWED_RECEIPT_EXT.has(ext);
+    if (!mimeOk || !extOk) {
+      const err = new Error("Unsupported file type. Please upload a JPG, PNG, or PDF bill.");
+      err.statusCode = 400;
+      return cb(err, false);
+    }
+    cb(null, true);
+  },
+});
+
+const receiptRateLimit = createRateLimiter({ maxRequests: 6, windowMs: 60_000 });
+
+async function safeUnlink(filePath) {
+  if (!filePath) return;
+  try {
+    await fs.unlink(filePath);
+  } catch {
+    // ignore if already removed
+  }
+}
+
 let sarvamClient = null;
 
 function getSarvamClient() {
@@ -149,7 +197,11 @@ function getTodayIsoDate() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function computeBudgetSummary(expenses) {
+function computeBudgetSummary(expenses, monthlyBudget = MONTHLY_BUDGET) {
+  const safeBudget =
+    Number.isFinite(Number(monthlyBudget)) && Number(monthlyBudget) > 0
+      ? Number(monthlyBudget)
+      : MONTHLY_BUDGET;
   const categoryTotals = {};
   let totalSpent = 0;
 
@@ -163,20 +215,25 @@ function computeBudgetSummary(expenses) {
   }
 
   totalSpent = Number(totalSpent.toFixed(2));
-  const remainingBudget = Number((MONTHLY_BUDGET - totalSpent).toFixed(2));
+  const remainingBudget = Number((safeBudget - totalSpent).toFixed(2));
   const percentUsed =
-    MONTHLY_BUDGET > 0
-      ? Number(Math.min(100, (totalSpent / MONTHLY_BUDGET) * 100).toFixed(1))
-      : 0;
+    safeBudget > 0 ? Number(((totalSpent / safeBudget) * 100).toFixed(1)) : 0;
 
   return {
-    monthlyBudget: MONTHLY_BUDGET,
+    monthlyBudget: safeBudget,
     totalSpent,
     remainingBudget,
     percentUsed,
+    isOverBudget: remainingBudget < 0,
     count: expenses.length,
     categoryTotals,
   };
+}
+
+async function getActiveMonthlyBudget() {
+  const settings = await pushService.getSettings();
+  const val = Number(settings.monthlyBudget);
+  return Number.isFinite(val) && val > 0 ? val : MONTHLY_BUDGET;
 }
 
 function extractJsonObject(text) {
@@ -299,22 +356,26 @@ function formatErrorMessage(error) {
   return error.message || "Unexpected server error";
 }
 
-app.get("/api/health", (_req, res) => {
+app.get("/api/health", async (_req, res) => {
   const key = process.env.SARVAM_API_KEY?.trim();
+  const monthlyBudget = await getActiveMonthlyBudget();
   res.json({
     status: "ok",
     hasApiKey: Boolean(key && key !== "your_sarvam_api_key_here"),
-    monthlyBudget: MONTHLY_BUDGET,
+    monthlyBudget,
   });
 });
 
 app.get("/api/expenses", async (_req, res) => {
   try {
-    const expenses = await readExpenses();
+    const [expenses, monthlyBudget] = await Promise.all([
+      readExpenses(),
+      getActiveMonthlyBudget(),
+    ]);
     const sorted = [...expenses].sort((a, b) =>
       String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)),
     );
-    const budgetSummary = computeBudgetSummary(sorted);
+    const budgetSummary = computeBudgetSummary(sorted, monthlyBudget);
 
     res.json({
       expenses: sorted,
@@ -323,6 +384,7 @@ app.get("/api/expenses", async (_req, res) => {
       monthlyBudget: budgetSummary.monthlyBudget,
       remainingBudget: budgetSummary.remainingBudget,
       percentUsed: budgetSummary.percentUsed,
+      isOverBudget: budgetSummary.isOverBudget,
       count: budgetSummary.count,
     });
   } catch (error) {
@@ -331,10 +393,52 @@ app.get("/api/expenses", async (_req, res) => {
   }
 });
 
+app.put("/api/budget", async (req, res) => {
+  try {
+    const raw = req.body?.monthlyBudget;
+    const amount = Number(raw);
+    if (
+      raw === "" ||
+      raw === null ||
+      raw === undefined ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      return res.status(400).json({
+        error: "Monthly budget must be a positive amount greater than ₹0.",
+      });
+    }
+    if (amount > MAX_MONTHLY_BUDGET) {
+      return res.status(400).json({
+        error: "Monthly budget cannot exceed ₹1,00,00,000.",
+      });
+    }
+
+    const roundedBudget = Number(amount.toFixed(2));
+    const [settings, expenses] = await Promise.all([
+      pushService.updateSettings({ monthlyBudget: roundedBudget }),
+      readExpenses(),
+    ]);
+    const budgetSummary = computeBudgetSummary(expenses, roundedBudget);
+
+    res.json({
+      monthlyBudget: roundedBudget,
+      budgetSummary,
+      settings,
+    });
+  } catch (error) {
+    console.error("PUT /api/budget error:", error);
+    res.status(500).json({ error: formatErrorMessage(error) });
+  }
+});
+
 app.delete("/api/expenses/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const expenses = await readExpenses();
+    const [expenses, monthlyBudget] = await Promise.all([
+      readExpenses(),
+      getActiveMonthlyBudget(),
+    ]);
     const filtered = expenses.filter((item) => item.id !== id);
 
     if (filtered.length === expenses.length) {
@@ -345,7 +449,7 @@ app.delete("/api/expenses/:id", async (req, res) => {
     const sorted = [...filtered].sort((a, b) =>
       String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)),
     );
-    const budgetSummary = computeBudgetSummary(sorted);
+    const budgetSummary = computeBudgetSummary(sorted, monthlyBudget);
 
     res.json({
       deletedId: id,
@@ -357,6 +461,137 @@ app.delete("/api/expenses/:id", async (req, res) => {
     res.status(500).json({ error: formatErrorMessage(error) });
   }
 });
+
+app.post("/api/expenses", async (req, res) => {
+  try {
+    const rawAmount = Number(req.body?.amount);
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+      return res.status(400).json({ error: "Please enter a valid positive amount." });
+    }
+    const merchant =
+      typeof req.body?.merchant === "string" && req.body.merchant.trim()
+        ? req.body.merchant.trim().slice(0, 80)
+        : "";
+    if (!merchant) {
+      return res.status(400).json({ error: "Please enter a merchant name." });
+    }
+    const category = ALLOWED_CATEGORIES.find(
+      (cat) => cat.toLowerCase() === String(req.body?.category || "").trim().toLowerCase(),
+    );
+    if (!category) {
+      return res.status(400).json({ error: "Please choose a valid category." });
+    }
+    const date = parseIndianBillDate(req.body?.date);
+    if (!date) {
+      return res.status(400).json({ error: "Please enter a valid date (DD/MM/YYYY or YYYY-MM-DD)." });
+    }
+
+    const [existingExpenses, activeMonthlyBudget] = await Promise.all([
+      readExpenses(),
+      getActiveMonthlyBudget(),
+    ]);
+
+    const newExpense = {
+      id: crypto.randomUUID(),
+      amount: Number(rawAmount.toFixed(2)),
+      merchant,
+      category,
+      date,
+      nudge:
+        typeof req.body?.nudge === "string" && req.body.nudge.trim()
+          ? req.body.nudge.trim().slice(0, 220)
+          : "Logged from scanned bill.",
+      source: "receipt",
+      languageCode:
+        typeof req.body?.languageCode === "string" && req.body.languageCode.trim()
+          ? req.body.languageCode.trim()
+          : "en-IN",
+      createdAt: new Date().toISOString(),
+    };
+
+    const updatedExpenses = [newExpense, ...existingExpenses];
+    await writeExpenses(updatedExpenses);
+    const budgetSummary = computeBudgetSummary(updatedExpenses, activeMonthlyBudget);
+
+    res.status(201).json({ expense: newExpense, budgetSummary });
+  } catch (error) {
+    console.error("POST /api/expenses error:", error);
+    res.status(500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post(
+  "/api/expense/receipt",
+  receiptRateLimit,
+  receiptUpload.single("receipt"),
+  async (req, res) => {
+    const tempPath = req.file?.path || null;
+    try {
+      if (!req.file || !tempPath) {
+        return res.status(400).json({
+          error: "Please upload a JPG, PNG, or PDF bill in multipart/form-data (field name: receipt).",
+        });
+      }
+
+      const mime = (req.file.mimetype || "").toLowerCase();
+      if (mime === "application/pdf") {
+        const pdfBuffer = await fs.readFile(tempPath);
+        const pageCount = countPdfPages(pdfBuffer);
+        if (pageCount < 1) {
+          return res.status(400).json({
+            error: "Could not read this PDF file. Please upload a valid 1–2 page PDF.",
+          });
+        }
+        if (pageCount > MAX_PDF_PAGES) {
+          return res.status(400).json({
+            error: `This PDF has ${pageCount} pages. Only 1–2 page PDFs are accepted.`,
+          });
+        }
+      }
+
+      const client = getSarvamClient();
+      const requestedLang =
+        typeof req.body?.languageCode === "string" && req.body.languageCode.trim()
+          ? req.body.languageCode.trim()
+          : undefined;
+
+      const docResult = await runDocAiReceiptExtract({
+        docAiClient: client.docAi,
+        filePath: tempPath,
+        filename: req.file.originalname || "receipt",
+        contentType: mime || "application/octet-stream",
+        language: requestedLang,
+      });
+
+      const normalized = normalizeExtractedReceipt(
+        docResult.result,
+        docResult.annotations,
+      );
+      const existingExpenses = await readExpenses();
+      const duplicateWarnings = findPossibleDuplicates(
+        normalized.extracted,
+        existingExpenses,
+      );
+
+      res.json({
+        ...normalized,
+        lowConfidenceThreshold: LOW_CONFIDENCE_THRESHOLD,
+        duplicateWarnings,
+        jobId: docResult.jobId,
+        status: docResult.status,
+      });
+    } catch (error) {
+      console.error("POST /api/expense/receipt error:", error);
+      const status = error.statusCode || error.status || 500;
+      res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: formatErrorMessage(error),
+      });
+    } finally {
+      // ALWAYS delete uploaded receipt file after processing (success or error)
+      await safeUnlink(tempPath);
+    }
+  },
+);
 
 app.post("/api/expense/voice", upload.any(), async (req, res) => {
   try {
@@ -405,8 +640,11 @@ app.post("/api/expense/voice", upload.any(), async (req, res) => {
     }
 
     // Load current spend context so sarvam-105b can give a budget-aware coaching nudge
-    const existingExpenses = await readExpenses();
-    const currentBudget = computeBudgetSummary(existingExpenses);
+    const [existingExpenses, activeMonthlyBudget] = await Promise.all([
+      readExpenses(),
+      getActiveMonthlyBudget(),
+    ]);
+    const currentBudget = computeBudgetSummary(existingExpenses, activeMonthlyBudget);
     const today = getTodayIsoDate();
 
     // If user picked a specific language pill, honor it strictly.
@@ -473,7 +711,10 @@ app.post("/api/expense/voice", upload.any(), async (req, res) => {
 
     const updatedExpenses = [newExpense, ...existingExpenses];
     await writeExpenses(updatedExpenses);
-    const updatedBudgetSummary = computeBudgetSummary(updatedExpenses);
+    const updatedBudgetSummary = computeBudgetSummary(
+      updatedExpenses,
+      activeMonthlyBudget,
+    );
 
     // Remember detected language on server so Auto-mode greetings & push reminders match
     if (replyLang && replyLang !== "unknown") {
@@ -623,10 +864,20 @@ app.post("/api/push/test", async (req, res) => {
   }
 });
 
-// Express 5 error handler (catches multer size limit errors, etc.)
-app.use((err, _req, res, _next) => {
+// Express 5 error handler (catches multer size/type errors, etc.)
+app.use((err, req, res, _next) => {
+  if (req?.file?.path) {
+    safeUnlink(req.file.path);
+  }
   if (err instanceof multer.MulterError) {
-    return res.status(400).json({ error: `Audio upload error: ${err.message}` });
+    const msg =
+      err.code === "LIMIT_FILE_SIZE"
+        ? "File is too large. Maximum size is 10 MB."
+        : `Upload error: ${err.message}`;
+    return res.status(400).json({ error: msg });
+  }
+  if (err?.statusCode === 400) {
+    return res.status(400).json({ error: err.message });
   }
   console.error("Unhandled middleware error:", err);
   res.status(500).json({ error: formatErrorMessage(err) });
