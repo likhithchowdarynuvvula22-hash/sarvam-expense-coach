@@ -1,4 +1,4 @@
-import { AudioLines, Camera, Loader2, Lock, LockOpen, Mic, ScanLine, Square, Upload } from "lucide-react";
+import { AudioLines, Camera, Loader2, Lock, LockOpen, Mic, PenLine, ScanLine, Square, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatDuration, LANGUAGE_OPTIONS, SAMPLE_PROMPTS } from "../utils/formatters";
 
@@ -14,6 +14,7 @@ export default function VoiceRecorderCard({
   selectedLanguage,
   isPrivate = false,
   onTogglePrivate,
+  onOpenManualEntry,
   onAudioReady,
   onReceiptReady,
   onError,
@@ -410,6 +411,18 @@ export default function VoiceRecorderCard({
           )}
           <span>{isScanningReceipt ? "Scanning bill..." : "Scan bill"}</span>
         </button>
+
+        {onOpenManualEntry && (
+          <button
+            type="button"
+            onClick={onOpenManualEntry}
+            disabled={isProcessing || isRecording || isScanningReceipt}
+            className="inline-flex items-center gap-1.5 rounded-full border border-light-outline dark:border-dark-outline bg-light-surface-card dark:bg-dark-surface-card px-3.5 py-1.5 text-xs font-semibold text-light-on-surface-card dark:text-dark-on-surface-card hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft hover:text-light-primary dark:hover:text-dark-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+          >
+            <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Add manually</span>
+          </button>
+        )}
 
         {showScanMenu && !isScanningReceipt && (
           <div className="w-full flex items-center justify-center gap-2 pt-1">

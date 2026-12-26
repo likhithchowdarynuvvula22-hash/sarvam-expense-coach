@@ -9,6 +9,7 @@ import {
   Pencil,
   Sun,
   Sunset,
+  Target,
   TrendingUp,
   CalendarDays,
   X,
@@ -18,7 +19,9 @@ import AuthScreen from "./components/AuthScreen";
 import BottomNav from "./components/BottomNav";
 import CheckInView from "./components/CheckInView";
 import FamilyView from "./components/FamilyView";
+import GoalsView from "./components/GoalsView";
 import InsightsView from "./components/InsightsView";
+import ManualExpenseCard from "./components/ManualExpenseCard";
 import ReceiptReviewCard from "./components/ReceiptReviewCard";
 import ThemeToggle from "./components/ThemeToggle";
 import TranscriptCoachCard from "./components/TranscriptCoachCard";
@@ -52,9 +55,12 @@ export default function App() {
   const [activeTab, setActiveTab] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
-    return tab === "insights" || tab === "checkin" || tab === "family" ? tab : "home";
+    return tab === "insights" || tab === "checkin" || tab === "family" || tab === "goals"
+      ? tab
+      : "home";
   });
   const [expenses, setExpenses] = useState([]);
+  const [goals, setGoals] = useState([]);
   const [settings, setSettings] = useState({
     dailyEnabled: true,
     dailyTime: "21:00",
@@ -102,6 +108,8 @@ export default function App() {
   const [receiptDraft, setReceiptDraft] = useState(null);
   const [savingReceipt, setSavingReceipt] = useState(false);
   const [receiptSaveError, setReceiptSaveError] = useState("");
+  const [showManualEntry, setShowManualEntry] = useState(false);
+  const [savingManual, setSavingManual] = useState(false);
 
   const fetchExpenses = useCallback(async () => {
     try {
@@ -129,6 +137,17 @@ export default function App() {
       );
     } finally {
       setIsLoading(false);
+    }
+  }, []);
+
+  const fetchGoals = useCallback(async () => {
+    try {
+      const res = await apiFetch(`${API_BASE}/api/goals`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setGoals(Array.isArray(data.goals) ? data.goals : []);
+    } catch {
+      // ignore transient goal load failures
     }
   }, []);
 
@@ -179,6 +198,7 @@ export default function App() {
         if (currentUserIdRef.current !== null) {
           setExpectedUserId(null);
           setExpenses([]);
+          setGoals([]);
           setLatestResult(null);
           setReceiptDraft(null);
           setClaimFeedback({ type: "", text: "" });
@@ -201,6 +221,7 @@ export default function App() {
       if (prevId !== nextId) {
         setError("");
         setExpenses([]);
+        setGoals([]);
         setLatestResult(null);
         setReceiptDraft(null);
         setClaimFeedback({ type: "", text: "" });
@@ -253,7 +274,8 @@ export default function App() {
     if (!user?.id) return;
     fetchExpenses();
     fetchSettings();
-  }, [user?.id, fetchExpenses, fetchSettings]);
+    fetchGoals();
+  }, [user?.id, fetchExpenses, fetchSettings, fetchGoals]);
 
   function handleAuthenticated(data) {
     setError("");
@@ -283,6 +305,7 @@ export default function App() {
     setExpectedUserId(null);
     setUser(null);
     setExpenses([]);
+    setGoals([]);
     setLatestResult(null);
     setReceiptDraft(null);
     setClaimCode("");
@@ -465,6 +488,49 @@ export default function App() {
     }
   }
 
+  async function handleSaveManualBatch(items) {
+    setSavingManual(true);
+    setError("");
+    try {
+      const res = await apiFetch(`${API_BASE}/api/expenses`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: items.map((item) => ({
+            ...item,
+            languageCode: resolvedUiLang,
+          })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          error: data.error || `HTTP ${res.status}: Could not save expenses.`,
+          rowErrors: data.rowErrors || [],
+        };
+      }
+      if (Array.isArray(data.allExpenses)) {
+        setExpenses(data.allExpenses);
+      } else if (Array.isArray(data.expenses) && data.expenses.length > 0) {
+        setExpenses((prev) => [...data.expenses, ...prev]);
+      }
+      if (data.budgetSummary) {
+        setBudget({
+          totalSpent: data.budgetSummary.totalSpent || 0,
+          monthlyBudget: data.budgetSummary.monthlyBudget,
+          remainingBudget: data.budgetSummary.remainingBudget,
+          percentUsed: data.budgetSummary.percentUsed,
+        });
+      }
+      setShowManualEntry(false);
+      return { ok: true };
+    } catch (err) {
+      return { error: err.message || "Could not save expenses." };
+    } finally {
+      setSavingManual(false);
+    }
+  }
+
   async function handleToggleExpensePrivacy(id, nextIsPrivate) {
     setTogglingPrivacyId(id);
     try {
@@ -570,6 +636,11 @@ export default function App() {
     setEditingBudget(false);
     setBudgetError("");
   }
+
+  const mainGoal = useMemo(
+    () => goals.find((g) => g.isPrimary) || goals[0] || null,
+    [goals],
+  );
 
   const activeDailyLimit = Number(settings.dailyLimit) > 0 ? Number(settings.dailyLimit) : DAILY_EVERYDAY_LIMIT;
 
@@ -957,11 +1028,24 @@ export default function App() {
                     selectedLanguage={selectedLanguage}
                     isPrivate={isVoicePrivate}
                     onTogglePrivate={setIsVoicePrivate}
+                    onOpenManualEntry={() => {
+                      setReceiptDraft(null);
+                      setShowManualEntry(true);
+                    }}
                     onAudioReady={handleAudioReady}
                     onReceiptReady={handleReceiptReady}
                     onError={setError}
                   />
                 </div>
+
+                {/* Manual Multi-Item Expense Entry (zero Sarvam calls) */}
+                {showManualEntry && (
+                  <ManualExpenseCard
+                    isSaving={savingManual}
+                    onSaveBatch={handleSaveManualBatch}
+                    onCancel={() => setShowManualEntry(false)}
+                  />
+                )}
 
                 {/* Editable Review Card for Scanned Bills (saves only on confirm) */}
                 {receiptDraft && (
@@ -1076,6 +1160,57 @@ export default function App() {
                   </p>
                 </article>
 
+                {/* 4.5 Main Savings Goal Card (private, not counted as expense) */}
+                <article className="w-full rounded-3xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-4 sm:p-5 shadow-xs flex flex-col gap-3">
+                  <header className="flex items-center justify-between gap-2">
+                    <h2 className="text-base font-semibold flex items-center gap-2">
+                      <Target className="w-4 h-4 text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true" />
+                      <span>{mainGoal ? mainGoal.name : "Savings Goal"}</span>
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("goals")}
+                      className="text-xs font-semibold text-light-primary dark:text-dark-primary hover:underline cursor-pointer shrink-0"
+                    >
+                      {mainGoal ? "Manage" : "Create goal"}
+                    </button>
+                  </header>
+
+                  {mainGoal ? (
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                        <span className="text-lg font-bold tabular-nums text-light-primary dark:text-dark-primary">
+                          {formatINR(mainGoal.savedAmount)}
+                          <span className="text-xs font-medium text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                            {" "}of {formatINR(mainGoal.targetAmount)}
+                          </span>
+                        </span>
+                        <span className="text-xs font-semibold tabular-nums">
+                          {mainGoal.remaining <= 0
+                            ? "Goal reached!"
+                            : `${formatINR(mainGoal.remaining)} left`}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle overflow-hidden">
+                        <div
+                          className="h-full rounded-full budget-progress-gradient transition-all duration-300"
+                          style={{ width: `${Math.max(0, mainGoal.percentComplete)}%` }}
+                        />
+                      </div>
+                      <p className="text-[11px] text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                        {mainGoal.targetDate && mainGoal.remaining > 0 && mainGoal.weeklyTarget !== null
+                          ? `Save ${formatINR(mainGoal.weeklyTarget)}/week to reach by ${mainGoal.targetDate}. `
+                          : ""}
+                        Tracks savings only (not an expense).
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                      Set a private savings target to track your progress alongside your budget.
+                    </p>
+                  )}
+                </article>
+
                 {/* 5. Recent Transactions */}
                 {isLoading ? (
                   <div className="rounded-3xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-5 space-y-3 animate-pulse">
@@ -1104,6 +1239,10 @@ export default function App() {
             />
           )}
 
+          {activeTab === "goals" && (
+            <GoalsView key={user.id} goals={goals} onGoalsChange={setGoals} />
+          )}
+
           {activeTab === "family" && <FamilyView key={user.id} currentUser={user} />}
 
           {activeTab === "checkin" && (
@@ -1111,9 +1250,16 @@ export default function App() {
               key={user.id}
               expenses={expenses}
               settings={settings}
+              goals={goals}
+              onGoalsChange={setGoals}
               resolvedUiLang={resolvedUiLang}
               onSettingsUpdate={setSettings}
               onAddExpenseClick={() => setActiveTab("home")}
+              onAddManualClick={() => {
+                setReceiptDraft(null);
+                setShowManualEntry(true);
+                setActiveTab("home");
+              }}
             />
           )}
         </main>

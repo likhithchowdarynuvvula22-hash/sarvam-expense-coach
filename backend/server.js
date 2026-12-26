@@ -14,7 +14,9 @@ import {
   closeFamily,
   createFamily,
   createJoinRequest,
+  createUserGoal,
   deleteUserExpense,
+  deleteUserGoal,
   ensureUserSettings,
   FAMILY_SHARING_SUMMARY,
   findValidInviteByCode,
@@ -25,17 +27,20 @@ import {
   getPendingJoinRequests,
   getUserExpenses,
   getUserFamilyMembership,
+  getUserGoals,
   getUserPendingRequest,
   hasLegacyJsonFiles,
   initDatabase,
   insertExpense,
   leaveFamily,
+  recordGoalTransaction,
   regenerateFamilyInvite,
   rejectJoinRequest,
   removeFamilyMember,
   revokeFamilyInvite,
   transferFamilyAdmin,
   updateExpensePrivacy,
+  updateUserGoal,
   updateUserSettingsRow,
 } from "./db.js";
 import {
@@ -657,52 +662,180 @@ app.delete("/api/expenses/:id", requireAuth, (req, res) => {
   }
 });
 
+const BUILT_IN_TIPS = {
+  "Food & Dining": "Tip: Cooking one extra meal at home this week can save ₹300–₹600.",
+  Groceries: "Tip: A quick pantry check before shopping helps avoid duplicate buys.",
+  Transport: "Tip: Grouping errands into one trip cuts daily commute costs.",
+  "Bills & Utilities": "Tip: Switching off idle plugs keeps monthly electricity bills steady.",
+  Shopping: "Tip: Waiting 24 hours before non-essential buys curbs impulse spending.",
+  Health: "Tip: Keeping receipts handy helps track medical spends and reimbursements.",
+  Entertainment: "Tip: Reviewing unused subscriptions once a month frees up extra savings.",
+  Travel: "Tip: Booking tickets earlier usually keeps travel costs well within budget.",
+  Education: "Tip: Steady investments in learning pay off in the long run.",
+  Other: "Tip: Logging every small expense builds clear daily awareness.",
+};
+
+function getTodayIstYmd() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 app.post("/api/expenses", requireAuth, (req, res) => {
   try {
-    const rawAmount = Number(req.body?.amount);
-    if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
-      return res.status(400).json({ error: "Please enter a valid positive amount." });
+    const isBatch = Array.isArray(req.body?.items);
+    const rawItems = isBatch ? req.body.items : [req.body || {}];
+
+    if (rawItems.length === 0) {
+      return res.status(400).json({ error: "Please add at least one expense item." });
     }
-    const merchant =
-      typeof req.body?.merchant === "string" && req.body.merchant.trim()
-        ? req.body.merchant.trim().slice(0, 80)
-        : "";
-    if (!merchant) {
-      return res.status(400).json({ error: "Please enter a merchant name." });
-    }
-    const category = ALLOWED_CATEGORIES.find(
-      (cat) => cat.toLowerCase() === String(req.body?.category || "").trim().toLowerCase(),
-    );
-    if (!category) {
-      return res.status(400).json({ error: "Please choose a valid category." });
-    }
-    const date = parseIndianBillDate(req.body?.date);
-    if (!date) {
-      return res.status(400).json({ error: "Please enter a valid date (DD/MM/YYYY or YYYY-MM-DD)." });
+    if (rawItems.length > 50) {
+      return res.status(400).json({ error: "You can save up to 50 items at a time." });
     }
 
-    const newExpense = insertExpense(db, req.user.id, {
-      amount: Number(rawAmount.toFixed(2)),
-      merchant,
-      category,
-      date,
-      nudge:
-        typeof req.body?.nudge === "string" && req.body.nudge.trim()
-          ? req.body.nudge.trim().slice(0, 220)
-          : "Logged from scanned bill.",
-      source: req.body?.source || "receipt",
-      isPrivate: Boolean(req.body?.isPrivate),
-      languageCode:
-        typeof req.body?.languageCode === "string" && req.body.languageCode.trim()
-          ? req.body.languageCode.trim()
-          : "en-IN",
-    });
+    const todayIst = getTodayIstYmd();
+    const validated = [];
+    const rowErrors = [];
+
+    for (let i = 0; i < rawItems.length; i++) {
+      const item = rawItems[i] || {};
+      const source = item.source === "manual" ? "manual" : (item.source || "receipt");
+      const errs = {};
+
+      const rawAmount = Number(item.amount);
+      if (
+        item.amount === "" ||
+        item.amount === null ||
+        item.amount === undefined ||
+        !Number.isFinite(rawAmount) ||
+        rawAmount <= 0
+      ) {
+        errs.amount = "Enter a valid positive amount.";
+      }
+
+      const category = ALLOWED_CATEGORIES.find(
+        (cat) => cat.toLowerCase() === String(item.category || "").trim().toLowerCase(),
+      );
+      if (!category) {
+        errs.category = "Choose a category.";
+      }
+
+      const rawMerchant =
+        typeof item.merchant === "string" ? item.merchant.trim().slice(0, 80) : "";
+      if (source !== "manual" && !rawMerchant) {
+        errs.merchant = "Enter a merchant name.";
+      }
+      const merchant = rawMerchant || category || "Expense";
+
+      const date = parseIndianBillDate(item.date);
+      if (!date) {
+        errs.date = "Enter a valid date (DD/MM/YYYY or YYYY-MM-DD).";
+      } else if (source === "manual" && date > todayIst) {
+        errs.date = "Future dates are not allowed.";
+      }
+
+      if (Object.keys(errs).length > 0) {
+        rowErrors.push({ index: i, errors: errs });
+      } else {
+        const clientId =
+          typeof item.clientId === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(item.clientId.trim())
+            ? item.clientId.trim()
+            : null;
+        validated.push({
+          id: clientId || crypto.randomUUID(),
+          amount: Number(rawAmount.toFixed(2)),
+          merchant,
+          category,
+          date,
+          nudge:
+            typeof item.nudge === "string" && item.nudge.trim()
+              ? item.nudge.trim().slice(0, 220)
+              : source === "manual"
+                ? BUILT_IN_TIPS[category] || BUILT_IN_TIPS.Other
+                : "Logged from scanned bill.",
+          source,
+          isPrivate: Boolean(item.isPrivate),
+          languageCode:
+            typeof item.languageCode === "string" && item.languageCode.trim()
+              ? item.languageCode.trim()
+              : "en-IN",
+        });
+      }
+    }
+
+    if (rowErrors.length > 0) {
+      const firstErr = Object.values(rowErrors[0].errors)[0];
+      return res.status(400).json({
+        error: isBatch
+          ? `Please fix ${rowErrors.length} invalid item${rowErrors.length === 1 ? "" : "s"} before saving. Nothing was saved.`
+          : firstErr,
+        rowErrors,
+      });
+    }
+
+    const saved = [];
+    const createdAt = new Date().toISOString();
+    const insertStmt = db.prepare(
+      `INSERT OR IGNORE INTO expenses (
+        id, user_id, amount, merchant, category, date,
+        nudge, transcript, language_code, source, is_private, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+
+    db.exec("BEGIN;");
+    try {
+      for (const entry of validated) {
+        const result = insertStmt.run(
+          entry.id,
+          req.user.id,
+          entry.amount,
+          entry.merchant,
+          entry.category,
+          entry.date,
+          entry.nudge,
+          "",
+          entry.languageCode,
+          entry.source,
+          entry.isPrivate ? 1 : 0,
+          createdAt,
+        );
+        if (result.changes > 0) {
+          saved.push({
+            id: entry.id,
+            userId: req.user.id,
+            amount: entry.amount,
+            merchant: entry.merchant,
+            category: entry.category,
+            date: entry.date,
+            nudge: entry.nudge,
+            transcript: "",
+            languageCode: entry.languageCode,
+            source: entry.source,
+            isPrivate: entry.isPrivate,
+            createdAt,
+          });
+        }
+      }
+      db.exec("COMMIT;");
+    } catch (txErr) {
+      db.exec("ROLLBACK;");
+      throw txErr;
+    }
 
     const expenses = getUserExpenses(db, req.user.id);
     const settings = ensureUserSettings(db, req.user.id);
     const budgetSummary = computeBudgetSummary(expenses, settings.monthlyBudget);
 
-    res.status(201).json({ expense: newExpense, budgetSummary });
+    res.status(201).json({
+      expense: saved[0] || null,
+      expenses: saved,
+      insertedCount: saved.length,
+      allExpenses: expenses,
+      budgetSummary,
+    });
   } catch (error) {
     console.error("POST /api/expenses error:", error);
     res.status(500).json({ error: formatErrorMessage(error) });
@@ -1155,6 +1288,51 @@ app.delete("/api/family", requireAuth, (req, res) => {
   try {
     closeFamily(db, req.user.id);
     res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+// ---- Savings Goals Routes (strictly private per user, zero Sarvam calls, never expenses) ----
+app.get("/api/goals", requireAuth, (req, res) => {
+  try {
+    res.json({ goals: getUserGoals(db, req.user.id) });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/goals", requireAuth, (req, res) => {
+  try {
+    const goal = createUserGoal(db, req.user.id, req.body || {});
+    res.status(201).json({ goal, goals: getUserGoals(db, req.user.id) });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.put("/api/goals/:id", requireAuth, (req, res) => {
+  try {
+    const goal = updateUserGoal(db, req.user.id, req.params.id, req.body || {});
+    res.json({ goal, goals: getUserGoals(db, req.user.id) });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.delete("/api/goals/:id", requireAuth, (req, res) => {
+  try {
+    deleteUserGoal(db, req.user.id, req.params.id);
+    res.json({ ok: true, goals: getUserGoals(db, req.user.id) });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/goals/:id/transactions", requireAuth, (req, res) => {
+  try {
+    const goal = recordGoalTransaction(db, req.user.id, req.params.id, req.body || {});
+    res.status(201).json({ goal, goals: getUserGoals(db, req.user.id) });
   } catch (error) {
     res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
   }

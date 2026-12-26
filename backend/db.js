@@ -133,6 +133,35 @@ export function initDatabase(dbPath) {
 
     CREATE INDEX IF NOT EXISTS idx_family_invites_code ON family_invites(code);
     CREATE INDEX IF NOT EXISTS idx_family_join_req_family ON family_join_requests(family_id, status);
+
+    CREATE TABLE IF NOT EXISTS savings_goals (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      target_amount REAL NOT NULL,
+      saved_amount REAL NOT NULL DEFAULT 0,
+      target_date TEXT,
+      is_primary INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_savings_goals_user ON savings_goals(user_id);
+
+    CREATE TABLE IF NOT EXISTS savings_goal_entries (
+      id TEXT PRIMARY KEY,
+      goal_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      type TEXT NOT NULL CHECK(type IN ('create', 'edit', 'add', 'withdraw')),
+      amount REAL NOT NULL DEFAULT 0,
+      note TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (goal_id) REFERENCES savings_goals(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_goal_entries_goal ON savings_goal_entries(goal_id, created_at DESC);
   `);
 
   return db;
@@ -1023,4 +1052,278 @@ export function getFamilyDashboard(db, viewerUserId, rawPeriod = "monthly", now 
     categoryTotals,
     expenses: sharedExpenses,
   };
+}
+
+// ---- Savings Goals Helpers (private per user, never counted as expenses) ----
+
+function computeWeeklyTarget(remaining, targetDate, now = new Date()) {
+  if (!targetDate || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return null;
+  if (remaining <= 0) return 0;
+
+  const todayYmd = toIstYmd(now);
+  const [ty, tm, td] = todayYmd.split("-").map(Number);
+  const [gy, gm, gd] = targetDate.split("-").map(Number);
+  const diffDays = Math.ceil(
+    (Date.UTC(gy, gm - 1, gd) - Date.UTC(ty, tm - 1, td)) / (24 * 60 * 60 * 1000),
+  );
+  if (diffDays <= 0) return Number(remaining.toFixed(2));
+  const weeks = Math.max(1, diffDays / 7);
+  return Number((remaining / weeks).toFixed(2));
+}
+
+function hydrateGoal(db, row) {
+  const targetAmount = Number(row.target_amount);
+  const savedAmount = Number(row.saved_amount);
+  const remaining = Number(Math.max(0, targetAmount - savedAmount).toFixed(2));
+  const percentComplete =
+    targetAmount > 0 ? Number(Math.min(100, (savedAmount / targetAmount) * 100).toFixed(1)) : 0;
+  const entries = db
+    .prepare(
+      `SELECT id, type, amount, note, created_at AS createdAt
+       FROM savings_goal_entries
+       WHERE goal_id = ? AND user_id = ?
+       ORDER BY created_at DESC, rowid DESC
+       LIMIT 50`,
+    )
+    .all(row.id, row.user_id)
+    .map((e) => ({ ...e, amount: Number(e.amount) }));
+
+  return {
+    id: row.id,
+    name: row.name,
+    targetAmount,
+    savedAmount,
+    remaining,
+    percentComplete,
+    targetDate: row.target_date || null,
+    weeklyTarget: computeWeeklyTarget(remaining, row.target_date),
+    isPrimary: Boolean(row.is_primary),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    entries,
+  };
+}
+
+export function getUserGoals(db, userId) {
+  const rows = db
+    .prepare(
+      `SELECT * FROM savings_goals
+       WHERE user_id = ?
+       ORDER BY is_primary DESC, created_at ASC`,
+    )
+    .all(userId);
+  return rows.map((row) => hydrateGoal(db, row));
+}
+
+export function createUserGoal(db, userId, input) {
+  const name = typeof input.name === "string" ? input.name.trim().slice(0, 80) : "";
+  if (!name) throw httpError("Please enter a goal name.", 400);
+
+  const targetAmount = Number(input.targetAmount);
+  if (!Number.isFinite(targetAmount) || targetAmount <= 0 || targetAmount > 100_000_000) {
+    throw httpError("Target amount must be a positive number.", 400);
+  }
+
+  const initialSaved =
+    input.savedAmount !== undefined && input.savedAmount !== ""
+      ? Number(input.savedAmount)
+      : 0;
+  if (!Number.isFinite(initialSaved) || initialSaved < 0) {
+    throw httpError("Starting saved amount cannot be negative.", 400);
+  }
+
+  const targetDate =
+    typeof input.targetDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.targetDate.trim())
+      ? input.targetDate.trim()
+      : null;
+
+  const existingCount = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM savings_goals WHERE user_id = ?`)
+    .get(userId).cnt;
+  const makePrimary = existingCount === 0 || Boolean(input.isPrimary);
+
+  const id = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+
+  db.exec("BEGIN;");
+  try {
+    if (makePrimary) {
+      db.prepare(`UPDATE savings_goals SET is_primary = 0 WHERE user_id = ?`).run(userId);
+    }
+    db.prepare(
+      `INSERT INTO savings_goals (
+        id, user_id, name, target_amount, saved_amount, target_date, is_primary, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      userId,
+      name,
+      Number(targetAmount.toFixed(2)),
+      Number(initialSaved.toFixed(2)),
+      targetDate,
+      makePrimary ? 1 : 0,
+      nowIso,
+      nowIso,
+    );
+    db.prepare(
+      `INSERT INTO savings_goal_entries (id, goal_id, user_id, type, amount, note, created_at)
+       VALUES (?, ?, ?, 'create', ?, ?, ?)`,
+    ).run(
+      crypto.randomUUID(),
+      id,
+      userId,
+      Number(initialSaved.toFixed(2)),
+      initialSaved > 0 ? "Starting balance recorded" : "Goal created",
+      nowIso,
+    );
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return hydrateGoal(db, db.prepare(`SELECT * FROM savings_goals WHERE id = ?`).get(id));
+}
+
+export function updateUserGoal(db, userId, goalId, input) {
+  const existing = db
+    .prepare(`SELECT * FROM savings_goals WHERE id = ? AND user_id = ?`)
+    .get(goalId, userId);
+  if (!existing) throw httpError("Savings goal not found.", 404);
+
+  const name =
+    input.name !== undefined
+      ? typeof input.name === "string"
+        ? input.name.trim().slice(0, 80)
+        : ""
+      : existing.name;
+  if (!name) throw httpError("Please enter a goal name.", 400);
+
+  const targetAmount =
+    input.targetAmount !== undefined ? Number(input.targetAmount) : Number(existing.target_amount);
+  if (!Number.isFinite(targetAmount) || targetAmount <= 0 || targetAmount > 100_000_000) {
+    throw httpError("Target amount must be a positive number.", 400);
+  }
+
+  let targetDate = existing.target_date;
+  if (input.targetDate !== undefined) {
+    if (input.targetDate === null || input.targetDate === "") {
+      targetDate = null;
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(String(input.targetDate).trim())) {
+      targetDate = String(input.targetDate).trim();
+    } else {
+      throw httpError("Target date must be in YYYY-MM-DD format.", 400);
+    }
+  }
+
+  const makePrimary = input.isPrimary === true;
+  const nowIso = new Date().toISOString();
+
+  db.exec("BEGIN;");
+  try {
+    if (makePrimary) {
+      db.prepare(`UPDATE savings_goals SET is_primary = 0 WHERE user_id = ?`).run(userId);
+    }
+    db.prepare(
+      `UPDATE savings_goals
+       SET name = ?, target_amount = ?, target_date = ?, is_primary = ?, updated_at = ?
+       WHERE id = ? AND user_id = ?`,
+    ).run(
+      name,
+      Number(targetAmount.toFixed(2)),
+      targetDate,
+      makePrimary ? 1 : existing.is_primary,
+      nowIso,
+      goalId,
+      userId,
+    );
+    db.prepare(
+      `INSERT INTO savings_goal_entries (id, goal_id, user_id, type, amount, note, created_at)
+       VALUES (?, ?, ?, 'edit', 0, ?, ?)`,
+    ).run(crypto.randomUUID(), goalId, userId, `Updated goal "${name}"`, nowIso);
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return hydrateGoal(db, db.prepare(`SELECT * FROM savings_goals WHERE id = ?`).get(goalId));
+}
+
+export function deleteUserGoal(db, userId, goalId) {
+  const existing = db
+    .prepare(`SELECT * FROM savings_goals WHERE id = ? AND user_id = ?`)
+    .get(goalId, userId);
+  if (!existing) throw httpError("Savings goal not found.", 404);
+
+  db.exec("BEGIN;");
+  try {
+    db.prepare(`DELETE FROM savings_goals WHERE id = ? AND user_id = ?`).run(goalId, userId);
+    if (existing.is_primary) {
+      const next = db
+        .prepare(`SELECT id FROM savings_goals WHERE user_id = ? ORDER BY created_at ASC LIMIT 1`)
+        .get(userId);
+      if (next) {
+        db.prepare(`UPDATE savings_goals SET is_primary = 1 WHERE id = ?`).run(next.id);
+      }
+    }
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+  return { ok: true };
+}
+
+export function recordGoalTransaction(db, userId, goalId, input) {
+  const type = input.type === "withdraw" ? "withdraw" : input.type === "add" ? "add" : null;
+  if (!type) throw httpError("Transaction type must be 'add' or 'withdraw'.", 400);
+
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000_000) {
+    throw httpError("Amount must be a positive number.", 400);
+  }
+  const roundedAmount = Number(amount.toFixed(2));
+  const note =
+    typeof input.note === "string" ? input.note.trim().slice(0, 120) : "";
+
+  const existing = db
+    .prepare(`SELECT * FROM savings_goals WHERE id = ? AND user_id = ?`)
+    .get(goalId, userId);
+  if (!existing) throw httpError("Savings goal not found.", 404);
+
+  const currentSaved = Number(existing.saved_amount);
+  if (type === "withdraw" && roundedAmount > currentSaved) {
+    throw httpError("Cannot withdraw more than the amount saved in this goal.", 400);
+  }
+
+  const nextSaved = Number(
+    (type === "add" ? currentSaved + roundedAmount : currentSaved - roundedAmount).toFixed(2),
+  );
+  const nowIso = new Date().toISOString();
+
+  db.exec("BEGIN;");
+  try {
+    db.prepare(
+      `UPDATE savings_goals SET saved_amount = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+    ).run(nextSaved, nowIso, goalId, userId);
+    db.prepare(
+      `INSERT INTO savings_goal_entries (id, goal_id, user_id, type, amount, note, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      crypto.randomUUID(),
+      goalId,
+      userId,
+      type,
+      roundedAmount,
+      note || (type === "add" ? "Added to goal" : "Withdrew from goal"),
+      nowIso,
+    );
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return hydrateGoal(db, db.prepare(`SELECT * FROM savings_goals WHERE id = ?`).get(goalId));
 }

@@ -8,10 +8,12 @@ import {
   Flame,
   Mic,
   Moon,
+  PenLine,
   Send,
   SlidersHorizontal,
   Sparkles,
   Tag,
+  Target,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../utils/authSession";
@@ -67,9 +69,12 @@ function addDays(ymd, delta) {
 export default function CheckInView({
   expenses,
   settings,
+  goals = [],
+  onGoalsChange,
   resolvedUiLang = "en-IN",
   onSettingsUpdate,
   onAddExpenseClick,
+  onAddManualClick,
 }) {
   const copy = getUiCopy(resolvedUiLang);
   const greeting = getGreeting(resolvedUiLang);
@@ -85,6 +90,49 @@ export default function CheckInView({
   const [testingPush, setTestingPush] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
   const [limitDraft, setLimitDraft] = useState(String(settings.dailyLimit || 500));
+  const [selectedGoalId, setSelectedGoalId] = useState("");
+  const [weeklySaveConfirmed, setWeeklySaveConfirmed] = useState(false);
+  const [savingGoalOffer, setSavingGoalOffer] = useState(false);
+
+  useEffect(() => {
+    if (!selectedGoalId && goals.length > 0) {
+      const primary = goals.find((g) => g.isPrimary) || goals[0];
+      setSelectedGoalId(primary.id);
+    }
+  }, [goals, selectedGoalId]);
+
+  async function handleConfirmWeeklyGoalSave() {
+    if (!selectedGoalId || stats.weekDiff <= 0 || savingGoalOffer) return;
+    setSavingGoalOffer(true);
+    setFeedback({ type: "", text: "" });
+    try {
+      const amount = Number(stats.weekDiff.toFixed(2));
+      const res = await apiFetch(
+        `${API_BASE}/api/goals/${encodeURIComponent(selectedGoalId)}/transactions`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "add",
+            amount,
+            note: "Weekly under-limit savings",
+          }),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not record weekly savings.");
+      if (Array.isArray(data.goals)) onGoalsChange?.(data.goals);
+      setWeeklySaveConfirmed(true);
+      setFeedback({
+        type: "success",
+        text: `Recorded ${formatINR(amount)} toward your goal (does not move real money or count as an expense).`,
+      });
+    } catch (err) {
+      setFeedback({ type: "error", text: err.message || "Could not record weekly savings." });
+    } finally {
+      setSavingGoalOffer(false);
+    }
+  }
 
   useEffect(() => {
     setLimitDraft(String(settings.dailyLimit || 500));
@@ -469,23 +517,34 @@ export default function CheckInView({
               </div>
             </div>
 
-            <footer className="grid grid-cols-2 gap-3 pt-1">
+            <footer className="flex flex-wrap gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={onAddExpenseClick}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-card dark:text-dark-on-surface-card px-4 py-3 text-sm font-semibold hover:bg-light-outline dark:hover:bg-dark-outline transition-colors cursor-pointer"
+                className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle text-light-on-surface-card dark:text-dark-on-surface-card px-3.5 py-3 text-sm font-semibold hover:bg-light-outline dark:hover:bg-dark-outline transition-colors cursor-pointer"
               >
-                <Mic className="w-4 h-4" aria-hidden="true" />
+                <Mic className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{copy.addExpense}</span>
               </button>
+
+              {onAddManualClick && (
+                <button
+                  type="button"
+                  onClick={onAddManualClick}
+                  className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 rounded-full border border-light-outline dark:border-dark-outline bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card px-3.5 py-3 text-sm font-semibold hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors cursor-pointer"
+                >
+                  <PenLine className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Add manually</span>
+                </button>
+              )}
 
               <button
                 type="button"
                 disabled={saving}
                 onClick={handleCompleteDailyCheckin}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-3 text-sm font-semibold shadow-xs hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto sm:flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-3 text-sm font-semibold shadow-xs hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-50"
               >
-                <Check className="w-4 h-4" aria-hidden="true" />
+                <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{checkedInToday ? copy.checkedInBtn : copy.thatsAll}</span>
               </button>
             </footer>
@@ -634,6 +693,44 @@ export default function CheckInView({
                 </span>
               )}
             </div>
+
+            {stats.weekDiff > 0 && goals.length > 0 && !weeklySaveConfirmed && (
+              <div className="rounded-2xl bg-light-primary-soft/65 dark:bg-dark-primary-soft/55 border border-light-primary/30 dark:border-dark-primary/30 p-4 flex flex-col gap-3">
+                <div className="flex items-start gap-2.5">
+                  <Target className="w-4 h-4 mt-0.5 text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-light-on-primary-soft dark:text-dark-on-primary-soft">
+                      Add {formatINR(stats.weekDiff)} saved this week to a goal?
+                    </p>
+                    <p className="text-[11px] text-light-on-surface-muted dark:text-dark-on-surface-muted mt-0.5">
+                      Only records your savings progress — does not move real money or count as an expense.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <select
+                    value={selectedGoalId}
+                    onChange={(e) => setSelectedGoalId(e.target.value)}
+                    aria-label="Choose savings goal"
+                    className="flex-1 rounded-xl border border-light-outline dark:border-dark-outline bg-light-surface-card dark:bg-dark-surface-card px-3 py-2 text-xs font-semibold"
+                  >
+                    {goals.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name} ({formatINR(g.remaining)} left)
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={savingGoalOffer}
+                    onClick={handleConfirmWeeklyGoalSave}
+                    className="rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-4 py-2 text-xs font-semibold hover:opacity-95 disabled:opacity-50 cursor-pointer shrink-0"
+                  >
+                    {savingGoalOffer ? "Recording..." : "Confirm & record"}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="rounded-2xl bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft p-4 flex items-start gap-2.5">
               <Flag
