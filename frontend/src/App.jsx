@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import AuthScreen from "./components/AuthScreen";
 import BottomNav from "./components/BottomNav";
 import CheckInView from "./components/CheckInView";
+import FamilyView from "./components/FamilyView";
 import InsightsView from "./components/InsightsView";
 import ReceiptReviewCard from "./components/ReceiptReviewCard";
 import ThemeToggle from "./components/ThemeToggle";
@@ -44,7 +45,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get("tab");
-    return tab === "insights" || tab === "checkin" ? tab : "home";
+    return tab === "insights" || tab === "checkin" || tab === "family" ? tab : "home";
   });
   const [expenses, setExpenses] = useState([]);
   const [settings, setSettings] = useState({
@@ -1028,6 +1029,8 @@ export default function App() {
               onRecordClick={() => setActiveTab("home")}
             />
           )}
+
+          {activeTab === "family" && <FamilyView currentUser={user} />}
 
           {activeTab === "checkin" && (
             <CheckInView

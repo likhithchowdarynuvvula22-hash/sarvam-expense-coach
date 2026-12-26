@@ -1,8 +1,9 @@
-import { CalendarCheck2, Home, TrendingUp } from "lucide-react";
+import { CalendarCheck2, Home, TrendingUp, Users } from "lucide-react";
 
 const TABS = [
   { id: "home", label: "Home", Icon: Home },
   { id: "insights", label: "Insights", Icon: TrendingUp },
+  { id: "family", label: "Family", Icon: Users },
   { id: "checkin", label: "Check-in", Icon: CalendarCheck2 },
 ];
 
@@ -12,7 +13,7 @@ export default function BottomNav({ activeTab, onChange }) {
       aria-label="Primary navigation"
       className="fixed bottom-0 inset-x-0 w-full z-30 bg-light-surface-card/95 dark:bg-dark-surface-card/95 backdrop-blur-md border-t border-light-outline dark:border-dark-outline shadow-sm"
     >
-      <ul className="grid grid-cols-3 items-center w-full max-w-md md:max-w-xl mx-auto px-4 sm:px-6 py-2">
+      <ul className="grid grid-cols-4 items-center w-full max-w-md md:max-w-xl mx-auto px-2 sm:px-6 py-2">
         {TABS.map(({ id, label, Icon }) => {
           const active = activeTab === id;
           return (

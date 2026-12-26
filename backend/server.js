@@ -8,14 +8,32 @@ import express from "express";
 import multer from "multer";
 import { SarvamAIClient } from "sarvamai";
 import {
+  approveJoinRequest,
+  cancelUserJoinRequest,
   claimLegacyDataForUser,
+  closeFamily,
+  createFamily,
+  createJoinRequest,
   deleteUserExpense,
   ensureUserSettings,
+  FAMILY_SHARING_SUMMARY,
+  findValidInviteByCode,
+  getActiveInvite,
+  getFamilyMembers,
   getMeta,
+  getPendingJoinRequests,
   getUserExpenses,
+  getUserFamilyMembership,
+  getUserPendingRequest,
   hasLegacyJsonFiles,
   initDatabase,
   insertExpense,
+  leaveFamily,
+  regenerateFamilyInvite,
+  rejectJoinRequest,
+  removeFamilyMember,
+  revokeFamilyInvite,
+  transferFamilyAdmin,
   updateUserSettingsRow,
 } from "./db.js";
 import {
@@ -62,6 +80,7 @@ const DATABASE_PATH = process.env.DATABASE_PATH
 
 const db = initDatabase(DATABASE_PATH);
 const authLimiter = createAuthAttemptLimiter({ maxAttempts: 5, windowMs: 15 * 60_000 });
+const inviteCodeLimiter = createAuthAttemptLimiter({ maxAttempts: 5, windowMs: 15 * 60_000 });
 
 function isLegacyClaimConfigured() {
   const code = process.env.LEGACY_CLAIM_CODE?.trim();
@@ -918,6 +937,184 @@ app.post("/api/expense/voice", requireAuth, upload.any(), async (req, res) => {
     res.status(status >= 400 && status < 600 ? status : 500).json({
       error: formatErrorMessage(error),
     });
+  }
+});
+
+// ---- Family Connect Phase 2 Routes (management only; no shared spending dashboard yet) ----
+function buildFamilyStateResponse(userId) {
+  const membership = getUserFamilyMembership(db, userId);
+  if (!membership) {
+    return {
+      membership: null,
+      pendingRequest: getUserPendingRequest(db, userId),
+      sharingSummary: FAMILY_SHARING_SUMMARY,
+    };
+  }
+  const members = getFamilyMembers(db, membership.family.id);
+  const isAdmin = membership.role === "admin";
+  return {
+    membership: {
+      ...membership,
+      members,
+      activeInvite: isAdmin ? getActiveInvite(db, membership.family.id) : null,
+      pendingRequests: isAdmin ? getPendingJoinRequests(db, membership.family.id) : [],
+    },
+    pendingRequest: null,
+    sharingSummary: FAMILY_SHARING_SUMMARY,
+  };
+}
+
+app.get("/api/family/me", requireAuth, (req, res) => {
+  try {
+    res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/family", requireAuth, (req, res) => {
+  try {
+    createFamily(db, req.user.id, req.body?.name);
+    res.status(201).json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/family/invites", requireAuth, (req, res) => {
+  try {
+    const invite = regenerateFamilyInvite(db, req.user.id);
+    res.status(201).json({
+      invite,
+      ...buildFamilyStateResponse(req.user.id),
+    });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.delete("/api/family/invites", requireAuth, (req, res) => {
+  try {
+    revokeFamilyInvite(db, req.user.id);
+    res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+// Preview shows ONLY family name + expiry + what will be shared.
+// Zero member list, budget, or expense data is returned before admin approval.
+app.post("/api/family/invite/preview", requireAuth, (req, res) => {
+  const rateKey = `invite:${req.user.id}`;
+  if (!inviteCodeLimiter.check(req, res, rateKey)) return;
+
+  const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+  const invite = findValidInviteByCode(db, code);
+  if (!invite) {
+    inviteCodeLimiter.recordFailure(req, rateKey);
+    return res.status(404).json({
+      error: "This invite code is invalid, cancelled, or expired.",
+    });
+  }
+
+  inviteCodeLimiter.clear(req, rateKey);
+  res.json({
+    familyName: invite.familyName,
+    expiresAt: invite.expiresAt,
+    sharingSummary: FAMILY_SHARING_SUMMARY,
+  });
+});
+
+app.post("/api/family/join-requests", requireAuth, (req, res) => {
+  try {
+    const rateKey = `invite:${req.user.id}`;
+    if (!inviteCodeLimiter.check(req, res, rateKey)) return;
+
+    const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+    const invite = findValidInviteByCode(db, code);
+    if (!invite) {
+      inviteCodeLimiter.recordFailure(req, rateKey);
+      return res.status(404).json({
+        error: "This invite code is invalid, cancelled, or expired.",
+      });
+    }
+
+    inviteCodeLimiter.clear(req, rateKey);
+    const request = createJoinRequest(db, req.user.id, invite);
+    res.status(201).json({
+      request,
+      ...buildFamilyStateResponse(req.user.id),
+    });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.delete("/api/family/join-requests/mine", requireAuth, (req, res) => {
+  try {
+    cancelUserJoinRequest(db, req.user.id);
+    res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/family/requests/:id/approve", requireAuth, (req, res) => {
+  try {
+    approveJoinRequest(db, req.user.id, req.params.id);
+    res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/family/requests/:id/reject", requireAuth, (req, res) => {
+  try {
+    rejectJoinRequest(db, req.user.id, req.params.id);
+    res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/family/leave", requireAuth, (req, res) => {
+  try {
+    leaveFamily(db, req.user.id);
+    res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.delete("/api/family/members/:userId", requireAuth, (req, res) => {
+  try {
+    removeFamilyMember(db, req.user.id, req.params.userId);
+    res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/family/transfer-admin", requireAuth, (req, res) => {
+  try {
+    const targetUserId =
+      typeof req.body?.targetUserId === "string" ? req.body.targetUserId.trim() : "";
+    if (!targetUserId) {
+      return res.status(400).json({ error: "Please choose a member to transfer admin role to." });
+    }
+    transferFamilyAdmin(db, req.user.id, targetUserId);
+    res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.delete("/api/family", requireAuth, (req, res) => {
+  try {
+    closeFamily(db, req.user.id);
+    res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
   }
 });
 

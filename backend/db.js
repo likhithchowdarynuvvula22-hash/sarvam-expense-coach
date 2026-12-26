@@ -87,6 +87,52 @@ export function initDatabase(dbPath) {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS families (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS family_members (
+      family_id TEXT NOT NULL,
+      user_id TEXT NOT NULL UNIQUE,
+      role TEXT NOT NULL CHECK(role IN ('admin', 'member')),
+      joined_at TEXT NOT NULL,
+      PRIMARY KEY (family_id, user_id),
+      FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS family_invites (
+      id TEXT PRIMARY KEY,
+      family_id TEXT NOT NULL,
+      code TEXT NOT NULL UNIQUE,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT,
+      FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS family_join_requests (
+      id TEXT PRIMARY KEY,
+      family_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('pending', 'approved', 'rejected')),
+      created_at TEXT NOT NULL,
+      resolved_at TEXT,
+      resolved_by TEXT,
+      FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (resolved_by) REFERENCES users(id) ON DELETE SET NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_family_invites_code ON family_invites(code);
+    CREATE INDEX IF NOT EXISTS idx_family_join_req_family ON family_join_requests(family_id, status);
   `);
 
   return db;
@@ -384,4 +430,390 @@ export async function claimLegacyDataForUser(db, dataDir, userId) {
     afterTotal,
     inserted,
   };
+}
+
+// ---- Family Connect Phase 2 Helpers ----
+
+export const INVITE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+export const FAMILY_SHARING_SUMMARY = [
+  "Your monthly budget, total spent, and remaining amount",
+  "Your non-private expenses (amount, merchant, category, date)",
+  "Expenses you mark Private still count in totals, shown to others only as \"Private\"",
+  "Other members cannot edit or delete your expenses",
+  "Leaving or being removed never deletes your personal expenses",
+];
+
+function httpError(message, statusCode) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+export function getUserFamilyMembership(db, userId) {
+  const row = db
+    .prepare(
+      `SELECT fm.family_id, fm.role, fm.joined_at, f.name AS family_name, f.created_by, f.created_at AS family_created_at
+       FROM family_members fm
+       JOIN families f ON f.id = fm.family_id
+       WHERE fm.user_id = ?`,
+    )
+    .get(userId);
+  if (!row) return null;
+  return {
+    family: {
+      id: row.family_id,
+      name: row.family_name,
+      createdBy: row.created_by,
+      createdAt: row.family_created_at,
+    },
+    role: row.role,
+    joinedAt: row.joined_at,
+  };
+}
+
+export function getActiveInvite(db, familyId) {
+  const nowIso = new Date().toISOString();
+  const row = db
+    .prepare(
+      `SELECT id, family_id, code, created_at, expires_at
+       FROM family_invites
+       WHERE family_id = ? AND revoked_at IS NULL AND expires_at > ?
+       ORDER BY created_at DESC
+       LIMIT 1`,
+    )
+    .get(familyId, nowIso);
+  if (!row) return null;
+  return {
+    id: row.id,
+    familyId: row.family_id,
+    code: row.code,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+  };
+}
+
+export function findValidInviteByCode(db, code) {
+  const cleaned = typeof code === "string" ? code.trim() : "";
+  if (!cleaned) return null;
+  const nowIso = new Date().toISOString();
+  const row = db
+    .prepare(
+      `SELECT fi.id, fi.family_id, fi.code, fi.expires_at, fi.revoked_at, f.name AS family_name
+       FROM family_invites fi
+       JOIN families f ON f.id = fi.family_id
+       WHERE fi.code = ?`,
+    )
+    .get(cleaned);
+  if (!row) return null;
+  if (row.revoked_at) return null;
+  if (row.expires_at <= nowIso) return null;
+  return {
+    id: row.id,
+    familyId: row.family_id,
+    familyName: row.family_name,
+    expiresAt: row.expires_at,
+  };
+}
+
+export function getFamilyMembers(db, familyId) {
+  return db
+    .prepare(
+      `SELECT fm.user_id AS id, u.name, u.email, fm.role, fm.joined_at AS joinedAt
+       FROM family_members fm
+       JOIN users u ON u.id = fm.user_id
+       WHERE fm.family_id = ?
+       ORDER BY CASE fm.role WHEN 'admin' THEN 0 ELSE 1 END, fm.joined_at ASC`,
+    )
+    .all(familyId);
+}
+
+export function getPendingJoinRequests(db, familyId) {
+  return db
+    .prepare(
+      `SELECT r.id, r.user_id AS userId, u.name, u.email, r.status, r.created_at AS createdAt
+       FROM family_join_requests r
+       JOIN users u ON u.id = r.user_id
+       WHERE r.family_id = ? AND r.status = 'pending'
+       ORDER BY r.created_at ASC`,
+    )
+    .all(familyId);
+}
+
+export function getUserPendingRequest(db, userId) {
+  const row = db
+    .prepare(
+      `SELECT r.id, r.family_id AS familyId, f.name AS familyName, r.status, r.created_at AS createdAt
+       FROM family_join_requests r
+       JOIN families f ON f.id = r.family_id
+       WHERE r.user_id = ? AND r.status = 'pending'
+       ORDER BY r.created_at DESC
+       LIMIT 1`,
+    )
+    .get(userId);
+  return row || null;
+}
+
+export function createFamily(db, userId, rawName) {
+  const name = typeof rawName === "string" ? rawName.trim().slice(0, 60) : "";
+  if (!name) throw httpError("Please enter a family name.", 400);
+
+  if (getUserFamilyMembership(db, userId)) {
+    throw httpError("You already belong to a family. Leave or close it first.", 409);
+  }
+
+  const familyId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+
+  db.exec("BEGIN;");
+  try {
+    db.prepare(
+      `INSERT INTO families (id, name, created_by, created_at) VALUES (?, ?, ?, ?)`,
+    ).run(familyId, name, userId, nowIso);
+    db.prepare(
+      `INSERT INTO family_members (family_id, user_id, role, joined_at) VALUES (?, ?, 'admin', ?)`,
+    ).run(familyId, userId, nowIso);
+    // Cancel any old pending join requests from this user
+    db.prepare(
+      `UPDATE family_join_requests SET status = 'rejected', resolved_at = ?
+       WHERE user_id = ? AND status = 'pending'`,
+    ).run(nowIso, userId);
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return getUserFamilyMembership(db, userId);
+}
+
+export function regenerateFamilyInvite(db, userId) {
+  const membership = getUserFamilyMembership(db, userId);
+  if (!membership || membership.role !== "admin") {
+    throw httpError("Only the family admin can manage invite codes.", 403);
+  }
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const expiresAt = new Date(now.getTime() + INVITE_TTL_MS).toISOString();
+  const inviteId = crypto.randomUUID();
+  // 128-bit random URL-safe code (22 chars)
+  const code = crypto.randomBytes(16).toString("base64url");
+
+  db.exec("BEGIN;");
+  try {
+    db.prepare(
+      `UPDATE family_invites SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL`,
+    ).run(nowIso, membership.family.id);
+    db.prepare(
+      `INSERT INTO family_invites (id, family_id, code, created_by, created_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(inviteId, membership.family.id, code, userId, nowIso, expiresAt);
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return {
+    id: inviteId,
+    familyId: membership.family.id,
+    code,
+    createdAt: nowIso,
+    expiresAt,
+  };
+}
+
+export function revokeFamilyInvite(db, userId) {
+  const membership = getUserFamilyMembership(db, userId);
+  if (!membership || membership.role !== "admin") {
+    throw httpError("Only the family admin can cancel invite codes.", 403);
+  }
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `UPDATE family_invites SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL`,
+  ).run(nowIso, membership.family.id);
+  return { ok: true };
+}
+
+export function createJoinRequest(db, userId, invite) {
+  if (getUserFamilyMembership(db, userId)) {
+    throw httpError("You already belong to a family. Leave it before joining another.", 409);
+  }
+  const existing = db
+    .prepare(
+      `SELECT id FROM family_join_requests WHERE family_id = ? AND user_id = ? AND status = 'pending'`,
+    )
+    .get(invite.familyId, userId);
+  if (existing) {
+    throw httpError("You already have a pending join request for this family.", 409);
+  }
+
+  const id = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO family_join_requests (id, family_id, user_id, status, created_at)
+     VALUES (?, ?, ?, 'pending', ?)`,
+  ).run(id, invite.familyId, userId, nowIso);
+
+  return {
+    id,
+    familyId: invite.familyId,
+    familyName: invite.familyName,
+    status: "pending",
+    createdAt: nowIso,
+  };
+}
+
+export function cancelUserJoinRequest(db, userId) {
+  const nowIso = new Date().toISOString();
+  const result = db
+    .prepare(
+      `UPDATE family_join_requests SET status = 'rejected', resolved_at = ?
+       WHERE user_id = ? AND status = 'pending'`,
+    )
+    .run(nowIso, userId);
+  return { cancelled: result.changes > 0 };
+}
+
+export function approveJoinRequest(db, adminUserId, requestId) {
+  const membership = getUserFamilyMembership(db, adminUserId);
+  if (!membership || membership.role !== "admin") {
+    throw httpError("Only the family admin can approve join requests.", 403);
+  }
+
+  const reqRow = db
+    .prepare(`SELECT * FROM family_join_requests WHERE id = ? AND family_id = ?`)
+    .get(requestId, membership.family.id);
+  if (!reqRow || reqRow.status !== "pending") {
+    throw httpError("Pending join request not found.", 404);
+  }
+
+  if (getUserFamilyMembership(db, reqRow.user_id)) {
+    throw httpError("This user has already joined another family.", 409);
+  }
+
+  const nowIso = new Date().toISOString();
+  db.exec("BEGIN;");
+  try {
+    db.prepare(
+      `INSERT INTO family_members (family_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`,
+    ).run(membership.family.id, reqRow.user_id, nowIso);
+    db.prepare(
+      `UPDATE family_join_requests SET status = 'approved', resolved_at = ?, resolved_by = ?
+       WHERE id = ?`,
+    ).run(nowIso, adminUserId, requestId);
+    // Reject any other pending requests from this user
+    db.prepare(
+      `UPDATE family_join_requests SET status = 'rejected', resolved_at = ?
+       WHERE user_id = ? AND status = 'pending' AND id != ?`,
+    ).run(nowIso, reqRow.user_id, requestId);
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return { ok: true };
+}
+
+export function rejectJoinRequest(db, adminUserId, requestId) {
+  const membership = getUserFamilyMembership(db, adminUserId);
+  if (!membership || membership.role !== "admin") {
+    throw httpError("Only the family admin can reject join requests.", 403);
+  }
+
+  const nowIso = new Date().toISOString();
+  const result = db
+    .prepare(
+      `UPDATE family_join_requests SET status = 'rejected', resolved_at = ?, resolved_by = ?
+       WHERE id = ? AND family_id = ? AND status = 'pending'`,
+    )
+    .run(nowIso, adminUserId, requestId, membership.family.id);
+  if (result.changes === 0) {
+    throw httpError("Pending join request not found.", 404);
+  }
+  return { ok: true };
+}
+
+export function leaveFamily(db, userId) {
+  const membership = getUserFamilyMembership(db, userId);
+  if (!membership) {
+    throw httpError("You are not in a family.", 404);
+  }
+  if (membership.role === "admin") {
+    throw httpError(
+      "Admins must transfer the admin role to another member or close the family before leaving.",
+      400,
+    );
+  }
+  db.prepare(`DELETE FROM family_members WHERE family_id = ? AND user_id = ?`).run(
+    membership.family.id,
+    userId,
+  );
+  return { ok: true };
+}
+
+export function removeFamilyMember(db, adminUserId, targetUserId) {
+  const membership = getUserFamilyMembership(db, adminUserId);
+  if (!membership || membership.role !== "admin") {
+    throw httpError("Only the family admin can remove members.", 403);
+  }
+  if (targetUserId === adminUserId) {
+    throw httpError(
+      "Transfer the admin role or close the family instead of removing yourself.",
+      400,
+    );
+  }
+  const result = db
+    .prepare(`DELETE FROM family_members WHERE family_id = ? AND user_id = ?`)
+    .run(membership.family.id, targetUserId);
+  if (result.changes === 0) {
+    throw httpError("Member not found in your family.", 404);
+  }
+  return { ok: true };
+}
+
+export function transferFamilyAdmin(db, adminUserId, targetUserId) {
+  const membership = getUserFamilyMembership(db, adminUserId);
+  if (!membership || membership.role !== "admin") {
+    throw httpError("Only the family admin can transfer the admin role.", 403);
+  }
+  if (targetUserId === adminUserId) {
+    throw httpError("You are already the family admin.", 400);
+  }
+
+  const target = db
+    .prepare(`SELECT user_id FROM family_members WHERE family_id = ? AND user_id = ?`)
+    .get(membership.family.id, targetUserId);
+  if (!target) {
+    throw httpError("Target user is not a member of your family.", 404);
+  }
+
+  db.exec("BEGIN;");
+  try {
+    db.prepare(
+      `UPDATE family_members SET role = 'member' WHERE family_id = ? AND user_id = ?`,
+    ).run(membership.family.id, adminUserId);
+    db.prepare(
+      `UPDATE family_members SET role = 'admin' WHERE family_id = ? AND user_id = ?`,
+    ).run(membership.family.id, targetUserId);
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return { ok: true };
+}
+
+export function closeFamily(db, adminUserId) {
+  const membership = getUserFamilyMembership(db, adminUserId);
+  if (!membership || membership.role !== "admin") {
+    throw httpError("Only the family admin can close the family.", 403);
+  }
+  // ON DELETE CASCADE cleans up family_members, family_invites, family_join_requests.
+  // Personal expenses in `expenses` table are NEVER touched.
+  db.prepare(`DELETE FROM families WHERE id = ?`).run(membership.family.id);
+  return { ok: true };
 }
