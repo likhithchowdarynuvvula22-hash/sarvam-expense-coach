@@ -768,18 +768,18 @@ export default function App() {
     <div className="min-h-screen w-full overflow-x-clip bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface festive-canvas-bg">
       <div className="min-h-screen w-full max-w-7xl mx-auto relative flex flex-col pb-24">
         {/* 1. Header with faint rangoli dot pattern behind it only */}
-        <header className="relative w-full px-4 sm:px-6 lg:px-8 pt-5 pb-4 overflow-visible">
+        <header className="relative w-full box-border px-4 sm:px-6 lg:px-8 pt-5 pb-4 overflow-visible">
           <div className="rangoli-header-bg absolute inset-0 pointer-events-none" aria-hidden="true" />
 
-          <div className="relative z-20 flex flex-col gap-3 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 min-w-0 w-full">
-              <div className="flex items-center gap-3 min-w-0 flex-1 pl-0.5">
+          <div className="relative z-20 flex flex-col gap-3 w-full min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 w-full min-w-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                 <img
                   src="/dhanamitra-logo-round.png"
                   alt="DhanaMitra logo"
-                  className="w-16 h-16 md:w-20 md:h-20 rounded-full object-cover shrink-0 bg-white border-2 border-light-outline/80 dark:border-dark-outline shadow-sm"
+                  className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-full object-cover shrink-0 bg-white border-2 border-light-outline/80 dark:border-dark-outline shadow-sm"
                 />
-                <div className="flex flex-col min-w-0 flex-1 gap-0.5">
+                <div className="flex flex-col min-w-0 gap-0.5">
                   <div className="flex items-baseline gap-x-2 flex-wrap min-w-0">
                     <h1 className="text-[19px] sm:text-[22px] md:text-[24px] leading-6 sm:leading-7 font-bold tracking-[-0.2px] text-light-primary dark:text-dark-primary">
                       DhanaMitra
@@ -796,20 +796,20 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-2 max-w-full min-w-0 pr-0.5">
+              <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 max-w-full min-w-0">
                 <span className="inline-flex items-center gap-1 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold text-light-primary dark:text-dark-primary shadow-xs whitespace-nowrap max-w-full">
                   <GreetingIcon
                     className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-light-india-green dark:text-dark-india-green shrink-0"
                     aria-hidden="true"
                   />
-                  <span className="truncate max-w-[140px] sm:max-w-[200px]">{headerGreeting}</span>
+                  <span className="truncate max-w-[125px] sm:max-w-[180px]">{headerGreeting}</span>
                 </span>
                 <button
                   type="button"
                   onClick={handleLogout}
                   title={`Sign out (${user.name})`}
                   aria-label={`Sign out (${user.name})`}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-light-on-surface-subtle dark:text-dark-on-surface-subtle hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors cursor-pointer min-w-0 max-w-[160px] sm:max-w-[200px]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-light-on-surface-subtle dark:text-dark-on-surface-subtle hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft transition-colors cursor-pointer min-w-0 max-w-[130px] sm:max-w-[180px]"
                 >
                   <span className="truncate min-w-0">{user.name}</span>
                   <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -818,9 +818,9 @@ export default function App() {
               </div>
             </div>
 
-            {/* Language Pills — Auto is default; wraps cleanly on larger screens, scrolls on narrow phones */}
+            {/* Language Pills — wraps cleanly inside padded header on every viewport width */}
             <div
-              className="flex items-center gap-2 overflow-x-auto md:flex-wrap md:overflow-visible no-scrollbar py-0.5"
+              className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full py-0.5"
               role="group"
               aria-label="Choose voice language"
             >
@@ -1268,7 +1268,14 @@ export default function App() {
             <GoalsView key={user.id} goals={goals} onGoalsChange={setGoals} />
           )}
 
-          {activeTab === "family" && <FamilyView key={user.id} currentUser={user} />}
+          {activeTab === "family" && (
+            <FamilyView
+              key={user.id}
+              currentUser={user}
+              settings={settings}
+              onSettingsUpdate={setSettings}
+            />
+          )}
 
           {activeTab === "checkin" && (
             <CheckInView

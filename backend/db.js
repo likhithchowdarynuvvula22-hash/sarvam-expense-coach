@@ -540,7 +540,8 @@ export const INVITE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export const FAMILY_SHARING_SUMMARY = [
   "Only expenses dated on or after the day you joined are shared with the family",
-  "Your monthly budget, total spent, and remaining amount",
+  "Your monthly budget, daily & weekly everyday limits, total spent, and remaining amount",
+  "Only you can change your own monthly budget and daily/weekly spending limits",
   "Your non-private expenses (amount, merchant, category, date)",
   "Expenses you mark Private still count in totals, shown to others only as \"Private\" (merchant, transcript, coach tip, and real category are removed on the server)",
   "Other members cannot edit or delete your expenses",
@@ -1034,12 +1035,17 @@ export function getFamilyDashboard(db, viewerUserId, rawPeriod = "monthly", now 
 
   let totalMonthlyBudget = 0;
   let totalMonthlySpent = 0;
+  let totalDailyLimit = 0;
+  let totalWeeklyLimit = 0;
   let totalPeriodSpent = 0;
+  let totalPeriodEverydaySpent = 0;
 
   for (const member of members) {
     const joinedIst = toIstYmd(member.joinedAt);
     const settings = ensureUserSettings(db, member.id);
     const monthlyBudget = Number(settings.monthlyBudget) || DEFAULT_MONTHLY_BUDGET;
+    const dailyLimit = Number(settings.dailyLimit) > 0 ? Number(settings.dailyLimit) : DEFAULT_DAILY_LIMIT;
+    const weeklyLimit = Number(settings.weeklyLimit) > 0 ? Number(settings.weeklyLimit) : dailyLimit * 7;
     const allMemberExpenses = getUserExpenses(db, member.id);
 
     // Share ONLY expenses dated on or after the IST date the member joined
@@ -1049,10 +1055,12 @@ export function getFamilyDashboard(db, viewerUserId, rawPeriod = "monthly", now 
 
     let memberMonthlySpent = 0;
     let memberPeriodSpent = 0;
+    let memberPeriodEverydaySpent = 0;
 
     for (const exp of eligibleExpenses) {
       const expDate = toIstYmd(exp.date || exp.createdAt);
       const amt = Number(exp.amount) || 0;
+      const isBill = exp.category === "Bills & Utilities";
 
       if (expDate >= monthRange.start && expDate <= monthRange.end) {
         memberMonthlySpent += amt;
@@ -1060,6 +1068,9 @@ export function getFamilyDashboard(db, viewerUserId, rawPeriod = "monthly", now 
 
       if (expDate >= start && expDate <= end) {
         memberPeriodSpent += amt;
+        if (!isBill) {
+          memberPeriodEverydaySpent += amt;
+        }
         const safe = sanitizeExpenseForViewer(exp, member.name, viewerUserId);
         sharedExpenses.push(safe);
         const chartCategory = safe.category || "Other";
@@ -1069,11 +1080,19 @@ export function getFamilyDashboard(db, viewerUserId, rawPeriod = "monthly", now 
 
     memberMonthlySpent = Number(memberMonthlySpent.toFixed(2));
     memberPeriodSpent = Number(memberPeriodSpent.toFixed(2));
+    memberPeriodEverydaySpent = Number(memberPeriodEverydaySpent.toFixed(2));
     const memberMonthlyRemaining = Number((monthlyBudget - memberMonthlySpent).toFixed(2));
+    const memberPeriodLimit = period === "daily" ? dailyLimit : period === "weekly" ? weeklyLimit : monthlyBudget;
+    const memberPeriodLimitRemaining = Number(
+      (memberPeriodLimit - (period === "monthly" ? memberMonthlySpent : memberPeriodEverydaySpent)).toFixed(2),
+    );
 
     totalMonthlyBudget += monthlyBudget;
     totalMonthlySpent += memberMonthlySpent;
+    totalDailyLimit += dailyLimit;
+    totalWeeklyLimit += weeklyLimit;
     totalPeriodSpent += memberPeriodSpent;
+    totalPeriodEverydaySpent += memberPeriodEverydaySpent;
 
     memberSummaries.push({
       id: member.id,
@@ -1083,7 +1102,12 @@ export function getFamilyDashboard(db, viewerUserId, rawPeriod = "monthly", now 
       monthlyBudget: Number(monthlyBudget.toFixed(2)),
       monthlySpent: memberMonthlySpent,
       monthlyRemaining: memberMonthlyRemaining,
+      dailyLimit: Number(dailyLimit.toFixed(2)),
+      weeklyLimit: Number(weeklyLimit.toFixed(2)),
+      periodLimit: Number(memberPeriodLimit.toFixed(2)),
       periodSpent: memberPeriodSpent,
+      periodEverydaySpent: memberPeriodEverydaySpent,
+      periodLimitRemaining: memberPeriodLimitRemaining,
       isCurrentUser: member.id === viewerUserId,
     });
   }
@@ -1099,7 +1123,15 @@ export function getFamilyDashboard(db, viewerUserId, rawPeriod = "monthly", now 
 
   totalMonthlyBudget = Number(totalMonthlyBudget.toFixed(2));
   totalMonthlySpent = Number(totalMonthlySpent.toFixed(2));
+  totalDailyLimit = Number(totalDailyLimit.toFixed(2));
+  totalWeeklyLimit = Number(totalWeeklyLimit.toFixed(2));
   totalPeriodSpent = Number(totalPeriodSpent.toFixed(2));
+  totalPeriodEverydaySpent = Number(totalPeriodEverydaySpent.toFixed(2));
+  const totalPeriodLimit =
+    period === "daily" ? totalDailyLimit : period === "weekly" ? totalWeeklyLimit : totalMonthlyBudget;
+  const totalPeriodLimitRemaining = Number(
+    (totalPeriodLimit - (period === "monthly" ? totalMonthlySpent : totalPeriodEverydaySpent)).toFixed(2),
+  );
 
   return {
     family: membership.family,
@@ -1109,7 +1141,12 @@ export function getFamilyDashboard(db, viewerUserId, rawPeriod = "monthly", now 
       monthlyBudget: totalMonthlyBudget,
       monthlySpent: totalMonthlySpent,
       monthlyRemaining: Number((totalMonthlyBudget - totalMonthlySpent).toFixed(2)),
+      dailyLimit: totalDailyLimit,
+      weeklyLimit: totalWeeklyLimit,
+      periodLimit: totalPeriodLimit,
       periodSpent: totalPeriodSpent,
+      periodEverydaySpent: totalPeriodEverydaySpent,
+      periodLimitRemaining: totalPeriodLimitRemaining,
     },
     members: memberSummaries,
     categoryTotals,

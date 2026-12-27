@@ -1,4 +1,4 @@
-import { BarChart3, Lock, PieChart as PieIcon, Users } from "lucide-react";
+import { BarChart3, Lock, Pencil, PieChart as PieIcon, Users, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   Bar,
@@ -36,17 +36,30 @@ const CATEGORY_COLORS = {
   Private: "#475569",
 };
 
+function getBarColorClass(pct) {
+  if (pct > 90) return "bg-light-progress-coral dark:bg-dark-progress-coral";
+  if (pct >= 70) return "bg-light-progress-amber dark:bg-dark-progress-amber";
+  return "bg-light-india-green dark:bg-dark-india-green";
+}
+
 function getColor(name, idx) {
   const fallback = ["#ea580c", "#16a34a", "#2563eb", "#9333ea", "#0d9488", "#ca8a04", "#db2777"];
   return CATEGORY_COLORS[name] || fallback[idx % fallback.length];
 }
 
-export default function FamilyDashboard({ refreshKey = 0 }) {
+export default function FamilyDashboard({ refreshKey = 0, settings, onSettingsUpdate }) {
   const [period, setPeriod] = useState("monthly");
   const [chartType, setChartType] = useState("bar");
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [editingMyLimits, setEditingMyLimits] = useState(false);
+  const [dailyDraft, setDailyDraft] = useState("");
+  const [weeklyDraft, setWeeklyDraft] = useState("");
+  const [savingLimits, setSavingLimits] = useState(false);
+  const [limitError, setLimitError] = useState("");
+  const [limitNotice, setLimitNotice] = useState("");
 
   const loadDashboard = useCallback(async (selectedPeriod) => {
     setLoading(true);
@@ -69,6 +82,70 @@ export default function FamilyDashboard({ refreshKey = 0 }) {
     loadDashboard(period);
   }, [period, refreshKey, loadDashboard]);
 
+  const draftDailyNum = Number(dailyDraft);
+  const draftWeeklyNum = Number(weeklyDraft);
+  const dailyValid =
+    dailyDraft !== "" &&
+    Number.isFinite(draftDailyNum) &&
+    draftDailyNum >= 50 &&
+    draftDailyNum <= 100000;
+  const roundedDraftDaily = dailyValid ? Math.round(draftDailyNum) : null;
+  const minWeekly = roundedDraftDaily !== null ? roundedDraftDaily : null;
+  const maxWeekly = roundedDraftDaily !== null ? roundedDraftDaily * 7 : null;
+  const weeklyValid =
+    weeklyDraft !== "" &&
+    Number.isFinite(draftWeeklyNum) &&
+    minWeekly !== null &&
+    Math.round(draftWeeklyNum) >= minWeekly &&
+    Math.round(draftWeeklyNum) <= maxWeekly;
+  const canSaveLimits = dailyValid && weeklyValid && !savingLimits;
+
+  function openMyLimitsEditor(member) {
+    const d = Number(settings?.dailyLimit ?? member.dailyLimit) || 500;
+    const w = Number(settings?.weeklyLimit ?? member.weeklyLimit) || d * 7;
+    setDailyDraft(String(d));
+    setWeeklyDraft(String(w));
+    setLimitError("");
+    setLimitNotice("");
+    setEditingMyLimits(true);
+  }
+
+  async function handleSaveMyLimits(e) {
+    e.preventDefault();
+    setLimitError("");
+    setLimitNotice("");
+    if (!dailyValid) {
+      setLimitError("Daily limit must be between ₹50 and ₹1,00,000.");
+      return;
+    }
+    if (!weeklyValid) {
+      setLimitError(`Enter ${formatINR(minWeekly)} to ${formatINR(maxWeekly)}.`);
+      return;
+    }
+
+    setSavingLimits(true);
+    try {
+      const res = await apiFetch(`${API_BASE}/api/settings`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dailyLimit: roundedDraftDaily,
+          weeklyLimit: Math.round(draftWeeklyNum),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}: Could not save limits.`);
+      if (json.settings) onSettingsUpdate?.(json.settings);
+      setEditingMyLimits(false);
+      setLimitNotice("Limits saved");
+      await loadDashboard(period);
+    } catch (err) {
+      setLimitError(err.message || "Could not save limits.");
+    } finally {
+      setSavingLimits(false);
+    }
+  }
+
   if (error) {
     return (
       <div className="rounded-2xl bg-light-error-soft dark:bg-dark-error-soft text-light-on-error-soft dark:text-dark-on-error-soft px-4 py-3 text-xs font-medium">
@@ -81,7 +158,12 @@ export default function FamilyDashboard({ refreshKey = 0 }) {
     monthlyBudget: 0,
     monthlySpent: 0,
     monthlyRemaining: 0,
+    dailyLimit: 0,
+    weeklyLimit: 0,
+    periodLimit: 0,
     periodSpent: 0,
+    periodEverydaySpent: 0,
+    periodLimitRemaining: 0,
   };
   const members = dashboard?.members || [];
   const categoryTotals = dashboard?.categoryTotals || [];
@@ -132,12 +214,12 @@ export default function FamilyDashboard({ refreshKey = 0 }) {
       {/* Totals Card */}
       <section className="rounded-3xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-5 shadow-xs flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div>
+          <div className="min-w-0">
             <h3 className="text-base font-semibold">Family Totals</h3>
             <p className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted">
               {period === "monthly"
                 ? "Monthly budget is the sum of all members' monthly budgets"
-                : "Budgets & remaining amounts are monthly"}
+                : "Budgets & remaining amounts are monthly · Includes spending since each member joined"}
             </p>
           </div>
           {loading && (
@@ -211,17 +293,66 @@ export default function FamilyDashboard({ refreshKey = 0 }) {
             style={{ width: `${Math.max(0, pctUsed)}%` }}
           />
         </div>
+
+        {/* Daily / Weekly Family Everyday Limit Bar (Monthly stays unchanged) */}
+        {period !== "monthly" && totals.periodLimit > 0 && (() => {
+          const limPct = (totals.periodEverydaySpent / totals.periodLimit) * 100;
+          const limOver = totals.periodLimitRemaining < 0;
+          return (
+            <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-3.5 flex flex-col gap-2">
+              <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                <span className="text-xs font-semibold">
+                  Family {period === "daily" ? "daily" : "weekly"} everyday limit (excl. bills)
+                </span>
+                <span
+                  className={`text-xs font-bold tabular-nums ${
+                    limOver
+                      ? "text-light-error dark:text-dark-error"
+                      : limPct >= 70
+                        ? "text-light-on-saffron-soft dark:text-dark-on-saffron-soft"
+                        : "text-light-india-green dark:text-dark-india-green"
+                  }`}
+                >
+                  {limOver
+                    ? `Over by ${formatINR(Math.abs(totals.periodLimitRemaining))}`
+                    : `${formatINR(totals.periodLimitRemaining)} left`}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
+                <span className="font-bold">
+                  {formatINR(totals.periodEverydaySpent)} of {formatINR(totals.periodLimit)}
+                </span>
+                <span className="text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  {Math.round(limPct)}%
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${getBarColorClass(limPct)}`}
+                  style={{ width: `${Math.min(100, Math.max(0, limPct))}%` }}
+                />
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       {/* Member Breakdown */}
       <section className="rounded-3xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-5 shadow-xs flex flex-col gap-3.5">
         <h3 className="text-base font-semibold flex items-center gap-2">
           <Users className="w-4 h-4 text-light-primary dark:text-dark-primary" aria-hidden="true" />
-          <span>Members (monthly budgets)</span>
+          <span>
+            {period === "monthly"
+              ? "Members (monthly budgets)"
+              : `Members (${period === "daily" ? "daily" : "weekly"} limits · only you can edit yours)`}
+          </span>
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {members.map((m) => {
             const over = m.monthlyRemaining < 0;
+            const periodLimOver = (m.periodLimitRemaining ?? 0) < 0;
+            const periodLimPct =
+              m.periodLimit > 0 ? ((m.periodEverydaySpent || 0) / m.periodLimit) * 100 : 0;
             return (
               <article
                 key={m.id}
@@ -242,9 +373,154 @@ export default function FamilyDashboard({ refreshKey = 0 }) {
                 </div>
 
                 {period !== "monthly" && (
-                  <p className="text-xs font-semibold text-light-primary dark:text-dark-primary tabular-nums">
-                    {period === "daily" ? "Today" : "This week"}: {formatINR(m.periodSpent)}
-                  </p>
+                  <div className="flex flex-col gap-1.5 pt-1 border-t border-light-outline/60 dark:border-dark-outline/60">
+                    <div className="grid grid-cols-3 gap-2 text-xs">
+                      <div>
+                        <p className="text-[10px] text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                          {period === "daily" ? "Daily limit" : "Weekly limit"}
+                        </p>
+                        <p className="font-semibold tabular-nums">{formatINR(m.periodLimit)}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                          Spent
+                        </p>
+                        <p className="font-semibold tabular-nums">
+                          {formatINR(m.periodEverydaySpent ?? 0)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                          {periodLimOver ? "Over" : "Left"}
+                        </p>
+                        <p
+                          className={`font-semibold tabular-nums ${
+                            periodLimOver
+                              ? "text-light-error dark:text-dark-error"
+                              : periodLimPct >= 70
+                                ? "text-light-on-saffron-soft dark:text-dark-on-saffron-soft"
+                                : "text-light-india-green dark:text-dark-india-green"
+                          }`}
+                        >
+                          {formatINR(Math.abs(m.periodLimitRemaining ?? 0))}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-light-surface-subtle dark:bg-dark-surface-subtle overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${getBarColorClass(periodLimPct)}`}
+                        style={{ width: `${Math.min(100, Math.max(0, periodLimPct))}%` }}
+                      />
+                    </div>
+
+                    {m.isCurrentUser && !editingMyLimits && (
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        {limitNotice ? (
+                          <span role="status" className="text-[11px] font-semibold text-light-india-green dark:text-dark-india-green">
+                            {limitNotice}
+                          </span>
+                        ) : <span />}
+                        <button
+                          type="button"
+                          onClick={() => openMyLimitsEditor(m)}
+                          className="inline-flex items-center gap-1 rounded-full border border-light-outline dark:border-dark-outline bg-light-surface-card dark:bg-dark-surface-card px-2.5 py-1 text-[11px] font-semibold hover:bg-light-primary-soft dark:hover:bg-dark-primary-soft cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" aria-hidden="true" />
+                          <span>Edit my limits</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {m.isCurrentUser && editingMyLimits && (
+                      <form
+                        onSubmit={handleSaveMyLimits}
+                        noValidate
+                        className="mt-1 rounded-xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-2.5 flex flex-col gap-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-semibold">Edit my limits</span>
+                          <button
+                            type="button"
+                            onClick={() => setEditingMyLimits(false)}
+                            aria-label="Close limits editor"
+                            className="w-5 h-5 rounded-full flex items-center justify-center text-light-on-surface-muted dark:text-dark-on-surface-muted cursor-pointer"
+                          >
+                            <X className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="flex flex-col gap-0.5">
+                            <span className="text-[10px] text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                              Daily (₹)
+                            </span>
+                            <input
+                              type="number"
+                              min={50}
+                              max={100000}
+                              step={1}
+                              value={dailyDraft}
+                              onChange={(e) => setDailyDraft(e.target.value)}
+                              className="rounded-lg border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-2 py-1 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5">
+                            <span className="text-[10px] text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                              Weekly (₹)
+                            </span>
+                            <input
+                              type="number"
+                              min={minWeekly ?? 50}
+                              max={maxWeekly ?? 700000}
+                              step={1}
+                              value={weeklyDraft}
+                              onChange={(e) => setWeeklyDraft(e.target.value)}
+                              className={`rounded-lg border px-2 py-1 text-xs font-bold tabular-nums bg-light-surface dark:bg-dark-surface focus:outline-none focus:ring-2 focus:ring-light-primary dark:focus:ring-dark-primary ${
+                                dailyValid && !weeklyValid
+                                  ? "border-light-progress-coral dark:border-dark-progress-coral"
+                                  : "border-light-outline dark:border-dark-outline"
+                              }`}
+                            />
+                          </label>
+                        </div>
+
+                        {minWeekly !== null && maxWeekly !== null && (
+                          <span
+                            className={`text-[10.5px] font-medium ${
+                              weeklyValid
+                                ? "text-light-on-surface-muted dark:text-dark-on-surface-muted"
+                                : "text-light-error dark:text-dark-error"
+                            }`}
+                          >
+                            Enter {formatINR(minWeekly)} to {formatINR(maxWeekly)}
+                          </span>
+                        )}
+
+                        {limitError && (
+                          <span className="text-[10.5px] font-medium text-light-error dark:text-dark-error">
+                            {limitError}
+                          </span>
+                        )}
+
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingMyLimits(false)}
+                            className="rounded-full border border-light-outline dark:border-dark-outline px-2.5 py-1 text-[10.5px] font-semibold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={!canSaveLimits}
+                            className="rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3 py-1 text-[10.5px] font-semibold disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            {savingLimits ? "Saving..." : "Save"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
                 )}
 
                 <div className="grid grid-cols-3 gap-2 pt-1 border-t border-light-outline/60 dark:border-dark-outline/60 text-xs">

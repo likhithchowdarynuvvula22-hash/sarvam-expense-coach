@@ -30,7 +30,7 @@ function formatExpiry(iso) {
   });
 }
 
-export default function FamilyView({ currentUser }) {
+export default function FamilyView({ currentUser, settings, onSettingsUpdate }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -346,7 +346,11 @@ export default function FamilyView({ currentUser }) {
       {/* In a family */}
       {membership && (
         <div className="flex flex-col gap-5">
-          <FamilyDashboard refreshKey={dashboardRefreshKey} />
+          <FamilyDashboard
+            refreshKey={dashboardRefreshKey}
+            settings={settings}
+            onSettingsUpdate={onSettingsUpdate}
+          />
 
           {/* Family Overview Header */}
           <section className="rounded-3xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-5 shadow-xs flex flex-col gap-3">
