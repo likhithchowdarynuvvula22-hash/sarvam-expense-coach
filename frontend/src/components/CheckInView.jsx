@@ -90,6 +90,9 @@ export default function CheckInView({
   const [testingPush, setTestingPush] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
   const [limitDraft, setLimitDraft] = useState(String(settings.dailyLimit || 500));
+  const [weeklyLimitDraft, setWeeklyLimitDraft] = useState(
+    String(settings.weeklyLimit || (settings.dailyLimit || 500) * 7),
+  );
   const [selectedGoalId, setSelectedGoalId] = useState("");
   const [weeklySaveConfirmed, setWeeklySaveConfirmed] = useState(false);
   const [savingGoalOffer, setSavingGoalOffer] = useState(false);
@@ -136,7 +139,8 @@ export default function CheckInView({
 
   useEffect(() => {
     setLimitDraft(String(settings.dailyLimit || 500));
-  }, [settings.dailyLimit]);
+    setWeeklyLimitDraft(String(settings.weeklyLimit || (settings.dailyLimit || 500) * 7));
+  }, [settings.dailyLimit, settings.weeklyLimit]);
 
   useEffect(() => {
     setPermission(getNotificationPermission());
@@ -174,7 +178,8 @@ export default function CheckInView({
     }
 
     const dailyLimit = Number(settings.dailyLimit) > 0 ? Number(settings.dailyLimit) : 500;
-    const weeklyLimit = dailyLimit * 7;
+    const weeklyLimit =
+      Number(settings.weeklyLimit) > 0 ? Number(settings.weeklyLimit) : dailyLimit * 7;
     const todaySaved = dailyLimit - todayEveryday;
     const weekDiff = weeklyLimit - weekEveryday;
 
@@ -206,12 +211,12 @@ export default function CheckInView({
       biggestCategory,
       nextWeekGoal,
     };
-  }, [expenses, settings.dailyLimit]);
+  }, [expenses, settings.dailyLimit, settings.weeklyLimit]);
 
   const checkedInToday = settings.lastCheckinDate === getLocalTodayIso() || settings.lastCheckinDate === stats.todayIst;
   const streak = settings.streak || 0;
 
-  async function patchSettings(patch) {
+  async function patchSettings(patch, successMessage = "") {
     setSaving(true);
     setFeedback({ type: "", text: "" });
     try {
@@ -223,6 +228,9 @@ export default function CheckInView({
       if (!res.ok) throw new Error(await readErrorReason(res, "Could not save reminder settings."));
       const data = await res.json();
       onSettingsUpdate?.(data.settings);
+      if (successMessage) {
+        setFeedback({ type: "success", text: successMessage });
+      }
     } catch (err) {
       setFeedback({ type: "error", text: err.message || "Failed to update settings." });
     } finally {
@@ -318,14 +326,46 @@ export default function CheckInView({
     }
   }
 
-  function handleDailyLimitBlur() {
-    const parsed = Number(limitDraft);
-    if (Number.isFinite(parsed) && parsed >= 50 && parsed <= 100000) {
-      if (Math.round(parsed) !== settings.dailyLimit) {
-        patchSettings({ dailyLimit: Math.round(parsed) });
+  function handleWeeklyLimitBlur() {
+    const parsed = Number(weeklyLimitDraft);
+    const activeDaily = Number(settings.dailyLimit) > 0 ? Number(settings.dailyLimit) : 500;
+    const minWeekly = activeDaily;
+    const maxWeekly = activeDaily * 7;
+    const currentWeekly = settings.weeklyLimit || activeDaily * 7;
+    if (
+      weeklyLimitDraft !== "" &&
+      Number.isFinite(parsed) &&
+      Math.round(parsed) >= minWeekly &&
+      Math.round(parsed) <= maxWeekly
+    ) {
+      if (Math.round(parsed) !== currentWeekly) {
+        patchSettings({ weeklyLimit: Math.round(parsed) }, "Limits saved");
       }
     } else {
-      setLimitDraft(String(settings.dailyLimit || 500));
+      setFeedback({
+        type: "error",
+        text: `Enter ${formatINR(minWeekly)} to ${formatINR(maxWeekly)} for the weekly limit.`,
+      });
+    }
+  }
+
+  function handleDailyLimitBlur() {
+    const parsed = Number(limitDraft);
+    if (limitDraft !== "" && Number.isFinite(parsed) && parsed >= 50 && parsed <= 100000) {
+      const roundedDaily = Math.round(parsed);
+      const currentWeekly = Number(settings.weeklyLimit) || roundedDaily * 7;
+      if (roundedDaily !== settings.dailyLimit) {
+        if (currentWeekly < roundedDaily || currentWeekly > roundedDaily * 7) {
+          setFeedback({
+            type: "error",
+            text: `Update weekly limit to ${formatINR(roundedDaily)}–${formatINR(roundedDaily * 7)} for a ${formatINR(roundedDaily)} daily limit.`,
+          });
+          return;
+        }
+        patchSettings({ dailyLimit: roundedDaily }, "Limits saved");
+      }
+    } else {
+      setFeedback({ type: "error", text: "Daily limit must be between ₹50 and ₹1,00,000." });
     }
   }
 
@@ -877,7 +917,7 @@ export default function CheckInView({
                   type="number"
                   min={50}
                   max={100000}
-                  step={50}
+                  step={1}
                   value={limitDraft}
                   onChange={(e) => setLimitDraft(e.target.value)}
                   onBlur={handleDailyLimitBlur}
@@ -888,6 +928,54 @@ export default function CheckInView({
                 />
               </div>
             </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-light-outline/60 dark:border-dark-outline/60">
+              <div>
+                <label
+                  htmlFor="weekly-limit-input"
+                  className="text-sm font-semibold text-light-on-surface-card dark:text-dark-on-surface-card block"
+                >
+                  Weekly everyday limit (Mon–Sun)
+                </label>
+                <span className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                  Enter {formatINR(Number(settings.dailyLimit) || 500)} to{" "}
+                  {formatINR((Number(settings.dailyLimit) || 500) * 7)} · Excludes rent &amp; bills
+                </span>
+              </div>
+              <div className="inline-flex items-center gap-1 rounded-xl border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface px-3 py-1.5">
+                <span className="text-sm font-bold text-light-primary dark:text-dark-primary">
+                  ₹
+                </span>
+                <input
+                  id="weekly-limit-input"
+                  type="number"
+                  min={Number(settings.dailyLimit) || 500}
+                  max={(Number(settings.dailyLimit) || 500) * 7}
+                  step={1}
+                  value={weeklyLimitDraft}
+                  onChange={(e) => setWeeklyLimitDraft(e.target.value)}
+                  onBlur={handleWeeklyLimitBlur}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                  className="w-20 border-0 bg-transparent p-0 text-right text-sm font-bold text-light-primary dark:text-dark-primary tabular-nums focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {Number(settings.weeklyLimit) > 0 &&
+              Number(settings.dailyLimit) > 0 &&
+              (Number(settings.weeklyLimit) < Number(settings.dailyLimit) ||
+                Number(settings.weeklyLimit) > Number(settings.dailyLimit) * 7) && (
+                <p
+                  role="alert"
+                  className="rounded-xl bg-light-error-soft/60 dark:bg-dark-error-soft/50 text-light-on-error-soft dark:text-dark-on-error-soft px-3 py-2 text-xs font-medium"
+                >
+                  Your saved weekly limit ({formatINR(settings.weeklyLimit)}) is outside the allowed
+                  range. Please enter {formatINR(settings.dailyLimit)} to{" "}
+                  {formatINR(settings.dailyLimit * 7)}.
+                </p>
+              )}
 
             <div className="text-[11px] text-light-on-surface-muted dark:text-dark-on-surface-muted flex items-center justify-between">
               <span>

@@ -19,6 +19,7 @@ import AffordCheckCard from "./components/AffordCheckCard";
 import AuthScreen from "./components/AuthScreen";
 import BottomNav from "./components/BottomNav";
 import CheckInView from "./components/CheckInView";
+import EverydayLimitsCard from "./components/EverydayLimitsCard";
 import FamilyView from "./components/FamilyView";
 import FixedBillsCard from "./components/FixedBillsCard";
 import GoalsView from "./components/GoalsView";
@@ -1166,96 +1167,14 @@ export default function App() {
                 />
               </div>
 
-              {/* Right column: Today card + Recent Transactions */}
+              {/* Right column: Everyday Limits card + Recent Transactions */}
               <div className="flex flex-col gap-5 lg:col-span-7 min-w-0">
-                {/* 4. Today Card */}
-                <article className="w-full rounded-3xl bg-light-surface-card dark:bg-dark-surface-card text-light-on-surface-card dark:text-dark-on-surface-card border border-light-outline dark:border-dark-outline p-4 sm:p-5 shadow-xs flex flex-col gap-3">
-                  <header className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-xl bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft flex items-center justify-center shrink-0">
-                        <CalendarDays className="w-4 h-4" aria-hidden="true" />
-                      </span>
-                      <h2 className="text-base font-semibold text-light-on-surface-card dark:text-dark-on-surface-card">
-                        Today
-                      </h2>
-                    </div>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
-                        todayStats.savedToday >= 0
-                          ? "bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft"
-                          : "bg-light-error-soft dark:bg-dark-error-soft text-light-on-error-soft dark:text-dark-on-error-soft"
-                      }`}
-                    >
-                      <TrendingUp
-                        className={`w-3.5 h-3.5 ${
-                          todayStats.savedToday >= 0
-                            ? "text-light-india-green dark:text-dark-india-green"
-                            : "text-light-error dark:text-dark-error"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {todayStats.savedToday >= 0
-                          ? `${formatINR(todayStats.savedToday)} saved`
-                          : `${formatINR(Math.abs(todayStats.savedToday))} over`}
-                      </span>
-                    </span>
-                  </header>
-
-                  <div className="grid grid-cols-2 gap-3 items-stretch">
-                    <div className="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-3 sm:p-4 flex flex-col gap-0.5 min-w-0">
-                      <span className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted">
-                        Everyday spend
-                      </span>
-                      <span className="text-[20px] sm:text-[24px] leading-7 font-bold text-light-on-surface-card dark:text-dark-on-surface-card tabular-nums">
-                        {formatINR(todayStats.everydaySpend)}
-                      </span>
-                      <span className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted tabular-nums">
-                        of {formatINR(activeDailyLimit)} limit
-                      </span>
-                    </div>
-
-                    <div
-                      className={`rounded-2xl p-3 sm:p-4 flex flex-col gap-0.5 min-w-0 ${
-                        todayStats.savedToday >= 0
-                          ? "bg-light-primary-soft dark:bg-dark-primary-soft text-light-on-primary-soft dark:text-dark-on-primary-soft"
-                          : "bg-light-error-soft dark:bg-dark-error-soft text-light-on-error-soft dark:text-dark-on-error-soft"
-                      }`}
-                    >
-                      <span className="text-xs">
-                        {todayStats.savedToday >= 0 ? "Saved today" : "Over limit"}
-                      </span>
-                      <span
-                        className={`text-[20px] sm:text-[24px] leading-7 font-bold tabular-nums ${
-                          todayStats.savedToday >= 0
-                            ? "text-light-primary dark:text-dark-primary"
-                            : "text-light-error dark:text-dark-error"
-                        }`}
-                      >
-                        {formatINR(Math.abs(todayStats.savedToday))}
-                      </span>
-                      <span className="text-xs opacity-90">
-                        {todayStats.savedToday === 0
-                          ? "Right at daily limit"
-                          : todayStats.savedToday > 0
-                            ? todayStats.everydaySpend === 0
-                              ? "No everyday spend yet"
-                              : "Under daily limit"
-                            : "Above daily target"}
-                      </span>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-light-on-surface-muted dark:text-dark-on-surface-muted flex items-center gap-1.5">
-                    <Info className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>
-                      Rent and bills are counted separately
-                      {todayStats.billsToday > 0
-                        ? ` (${formatINR(todayStats.billsToday)} today).`
-                        : "."}
-                    </span>
-                  </p>
-                </article>
+                {/* 4. Daily & Weekly Everyday Limits Card */}
+                <EverydayLimitsCard
+                  expenses={expenses}
+                  settings={settings}
+                  onSettingsUpdate={setSettings}
+                />
 
                 {/* 4.5 Fixed Bills (private, zero AI calls) */}
                 <FixedBillsCard

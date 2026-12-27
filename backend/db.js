@@ -193,6 +193,12 @@ export function initDatabase(dbPath) {
     CREATE INDEX IF NOT EXISTS idx_fixed_bill_payments_user_month ON fixed_bill_payments(user_id, month_key);
   `);
 
+  // Safe migration: add weekly_limit column to user_settings if missing
+  const settingsCols = db.prepare(`PRAGMA table_info(user_settings)`).all();
+  if (!settingsCols.some((c) => c.name === "weekly_limit")) {
+    db.exec(`ALTER TABLE user_settings ADD COLUMN weekly_limit INTEGER;`);
+  }
+
   return db;
 }
 
@@ -222,6 +228,7 @@ export function rowToSettings(row) {
       weeklyEnabled: true,
       weeklyTime: "20:00",
       dailyLimit: DEFAULT_DAILY_LIMIT,
+      weeklyLimit: DEFAULT_DAILY_LIMIT * 7,
       monthlyBudget: DEFAULT_MONTHLY_BUDGET,
       preferredLanguage: "unknown",
       lastDetectedLanguage: null,
@@ -229,12 +236,16 @@ export function rowToSettings(row) {
       streak: 0,
     };
   }
+  const dailyLimit = Number(row.daily_limit) > 0 ? Number(row.daily_limit) : DEFAULT_DAILY_LIMIT;
+  const rawWeekly = row.weekly_limit !== null && row.weekly_limit !== undefined ? Number(row.weekly_limit) : NaN;
+  const weeklyLimit = Number.isFinite(rawWeekly) && rawWeekly > 0 ? rawWeekly : dailyLimit * 7;
   return {
     dailyEnabled: Boolean(row.daily_enabled),
     dailyTime: row.daily_time,
     weeklyEnabled: Boolean(row.weekly_enabled),
     weeklyTime: row.weekly_time,
-    dailyLimit: Number(row.daily_limit),
+    dailyLimit,
+    weeklyLimit,
     monthlyBudget: Number(row.monthly_budget),
     preferredLanguage: row.preferred_language || "unknown",
     lastDetectedLanguage: row.last_detected_language || null,
@@ -342,6 +353,12 @@ export function updateUserSettingsRow(db, userId, patch) {
       next.dailyLimit = Math.round(num);
     }
   }
+  if (patch.weeklyLimit !== undefined) {
+    const num = Number(patch.weeklyLimit);
+    if (Number.isFinite(num) && num >= 50 && num <= 1000000) {
+      next.weeklyLimit = Math.round(num);
+    }
+  }
   if (patch.monthlyBudget !== undefined) {
     const num = Number(patch.monthlyBudget);
     if (Number.isFinite(num) && num > 0 && num <= 10_000_000) {
@@ -368,6 +385,7 @@ export function updateUserSettingsRow(db, userId, patch) {
       weekly_enabled = ?,
       weekly_time = ?,
       daily_limit = ?,
+      weekly_limit = ?,
       monthly_budget = ?,
       preferred_language = ?,
       last_detected_language = ?,
@@ -380,6 +398,7 @@ export function updateUserSettingsRow(db, userId, patch) {
     next.weeklyEnabled ? 1 : 0,
     next.weeklyTime,
     next.dailyLimit,
+    next.weeklyLimit,
     next.monthlyBudget,
     next.preferredLanguage,
     next.lastDetectedLanguage,

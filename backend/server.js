@@ -1618,7 +1618,12 @@ app.get("/api/settings", requireAuth, (req, res) => {
     const settings = pushService.getSettings(req.user.id);
     const expenses = getUserExpenses(db, req.user.id);
     const subs = pushService.getSubscriptions(req.user.id);
-    const checkinSummary = computeCheckinSummary(expenses, settings.dailyLimit);
+    const checkinSummary = computeCheckinSummary(
+      expenses,
+      settings.dailyLimit,
+      new Date(),
+      settings.weeklyLimit,
+    );
     res.json({
       settings,
       checkinSummary,
@@ -1632,9 +1637,48 @@ app.get("/api/settings", requireAuth, (req, res) => {
 
 app.put("/api/settings", requireAuth, (req, res) => {
   try {
-    const settings = pushService.updateSettings(req.user.id, req.body || {});
+    const body = req.body || {};
+    const current = pushService.getSettings(req.user.id);
+
+    const hasDaily = body.dailyLimit !== undefined;
+    const hasWeekly = body.weeklyLimit !== undefined;
+    if (hasDaily || hasWeekly) {
+      const nextDaily = hasDaily ? Number(body.dailyLimit) : Number(current.dailyLimit);
+      const nextWeekly = hasWeekly ? Number(body.weeklyLimit) : Number(current.weeklyLimit);
+
+      if (!Number.isFinite(nextDaily) || nextDaily < 50 || nextDaily > 100000) {
+        return res.status(400).json({
+          error: "Daily limit must be between ₹50 and ₹1,00,000.",
+        });
+      }
+      const roundedDaily = Math.round(nextDaily);
+      const minWeekly = roundedDaily;
+      const maxWeekly = roundedDaily * 7;
+
+      if (!Number.isFinite(nextWeekly) || nextWeekly < minWeekly || nextWeekly > maxWeekly) {
+        const fmt = (n) =>
+          new Intl.NumberFormat("en-IN", {
+            style: "currency",
+            currency: "INR",
+            maximumFractionDigits: 0,
+          }).format(n);
+        return res.status(400).json({
+          error: `Enter ${fmt(minWeekly)} to ${fmt(maxWeekly)} for the weekly limit (daily limit to 7 × daily limit).`,
+        });
+      }
+
+      body.dailyLimit = roundedDaily;
+      body.weeklyLimit = Math.round(nextWeekly);
+    }
+
+    const settings = pushService.updateSettings(req.user.id, body);
     const expenses = getUserExpenses(db, req.user.id);
-    const checkinSummary = computeCheckinSummary(expenses, settings.dailyLimit);
+    const checkinSummary = computeCheckinSummary(
+      expenses,
+      settings.dailyLimit,
+      new Date(),
+      settings.weeklyLimit,
+    );
     res.json({ settings, checkinSummary });
   } catch (error) {
     console.error("PUT /api/settings error:", error);
@@ -1646,7 +1690,12 @@ app.post("/api/checkin/complete", requireAuth, (req, res) => {
   try {
     const { settings, alreadyCheckedIn } = pushService.markDailyCheckinDone(req.user.id);
     const expenses = getUserExpenses(db, req.user.id);
-    const checkinSummary = computeCheckinSummary(expenses, settings.dailyLimit);
+    const checkinSummary = computeCheckinSummary(
+      expenses,
+      settings.dailyLimit,
+      new Date(),
+      settings.weeklyLimit,
+    );
     res.json({ settings, checkinSummary, alreadyCheckedIn });
   } catch (error) {
     console.error("POST /api/checkin/complete error:", error);

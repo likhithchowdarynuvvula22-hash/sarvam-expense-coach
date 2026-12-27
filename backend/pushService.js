@@ -79,7 +79,12 @@ function formatINR(value) {
   }).format(num);
 }
 
-export function computeCheckinSummary(expenses, dailyLimit = 500, now = new Date()) {
+export function computeCheckinSummary(
+  expenses,
+  dailyLimit = 500,
+  now = new Date(),
+  weeklyLimitOverride = null,
+) {
   const { ymd: todayIst } = getIstNowParts(now);
   const weekStart = getIstMondayKey(todayIst);
   const weekEnd = addDaysYmd(weekStart, 6);
@@ -111,7 +116,11 @@ export function computeCheckinSummary(expenses, dailyLimit = 500, now = new Date
   weekEveryday = Number(weekEveryday.toFixed(2));
 
   const limit = Number(dailyLimit) > 0 ? Number(dailyLimit) : 500;
-  const weeklyLimit = Number((limit * 7).toFixed(2));
+  const parsedWeekly = Number(weeklyLimitOverride);
+  const weeklyLimit =
+    Number.isFinite(parsedWeekly) && parsedWeekly > 0
+      ? Number(parsedWeekly.toFixed(2))
+      : Number((limit * 7).toFixed(2));
   const todaySaved = Number((limit - todayEveryday).toFixed(2));
   const weekDiff = Number((weeklyLimit - weekEveryday).toFixed(2));
 
@@ -338,7 +347,7 @@ export function createPushService({ dataDir, db }) {
     const settings = getSettings(userId);
     const expenses = getUserExpenses(db, userId);
     const now = new Date();
-    const summary = computeCheckinSummary(expenses, settings.dailyLimit, now);
+    const summary = computeCheckinSummary(expenses, settings.dailyLimit, now, settings.weeklyLimit);
     const lang = resolveUiLanguage(settings.preferredLanguage, settings.lastDetectedLanguage);
     const body = formatTestPushBody(lang, summary, now);
 
@@ -393,7 +402,7 @@ export function createPushService({ dataDir, db }) {
         state.lastDailySentDate !== ymd
       ) {
         const expenses = getUserExpenses(db, userId);
-        const summary = computeCheckinSummary(expenses, settings.dailyLimit, now);
+        const summary = computeCheckinSummary(expenses, settings.dailyLimit, now, settings.weeklyLimit);
         const body = formatDailyPushBody(lang, summary, now);
 
         const result = await sendPayloadToUser(userId, {
@@ -417,7 +426,7 @@ export function createPushService({ dataDir, db }) {
         state.lastWeeklySentWeek !== weekKey
       ) {
         const expenses = getUserExpenses(db, userId);
-        const summary = computeCheckinSummary(expenses, settings.dailyLimit, now);
+        const summary = computeCheckinSummary(expenses, settings.dailyLimit, now, settings.weeklyLimit);
         const body = formatWeeklyPushBody(lang, summary, now);
 
         const result = await sendPayloadToUser(userId, {
