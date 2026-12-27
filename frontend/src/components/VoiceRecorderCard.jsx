@@ -22,6 +22,7 @@ export default function VoiceRecorderCard({
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [holdMode, setHoldMode] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
   const [hintText, setHintText] = useState("");
   const [showScanMenu, setShowScanMenu] = useState(false);
   const [pendingConsentSource, setPendingConsentSource] = useState(null); // "camera" | "file" | null
@@ -30,6 +31,12 @@ export default function VoiceRecorderCard({
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
+  const cancelledRef = useRef(false);
+  const audioContextRef = useRef(null);
+  const analyserRef = useRef(null);
+  const sourceRef = useRef(null);
+  const rafRef = useRef(null);
+  const smoothedLevelRef = useRef(0);
   const pointerDownTimeRef = useRef(0);
   const startedByPointerRef = useRef(false);
   const fileInputRef = useRef(null);
@@ -43,7 +50,83 @@ export default function VoiceRecorderCard({
     };
   }, []);
 
+  function prefersReducedMotion() {
+    if (typeof window === "undefined" || !window.matchMedia) return false;
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function stopAudioMeter() {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (sourceRef.current) {
+      try {
+        sourceRef.current.disconnect();
+      } catch {
+        // ignore disconnect errors
+      }
+      sourceRef.current = null;
+    }
+    analyserRef.current = null;
+    if (audioContextRef.current) {
+      const ctx = audioContextRef.current;
+      audioContextRef.current = null;
+      if (ctx.state !== "closed") {
+        ctx.close().catch(() => {});
+      }
+    }
+    smoothedLevelRef.current = 0;
+    setMicLevel(0);
+  }
+
+  function startAudioMeter(stream) {
+    stopAudioMeter();
+    if (prefersReducedMotion()) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    try {
+      const ctx = new AudioCtx();
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+
+      const source = ctx.createMediaStreamSource(stream);
+      source.connect(analyser);
+
+      audioContextRef.current = ctx;
+      analyserRef.current = analyser;
+      sourceRef.current = source;
+
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        if (!analyserRef.current) return;
+        analyserRef.current.getByteTimeDomainData(data);
+        let sumSq = 0;
+        for (let i = 0; i < data.length; i++) {
+          const norm = (data[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / data.length);
+        // Amplify conversational speech cleanly into [0, 1]
+        const target = Math.min(1, Math.max(0, (rms - 0.015) * 4.5));
+        const smoothed = smoothedLevelRef.current * 0.74 + target * 0.26;
+        smoothedLevelRef.current = smoothed;
+        setMicLevel(smoothed);
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    } catch {
+      stopAudioMeter();
+    }
+  }
+
   function cleanupStream() {
+    stopAudioMeter();
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -72,8 +155,10 @@ export default function VoiceRecorderCard({
     try {
       onError?.("");
       setHintText("");
+      cancelledRef.current = false;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
+      startAudioMeter(stream);
 
       const mimeType = pickMimeType();
       const recorder = mimeType
@@ -88,8 +173,11 @@ export default function VoiceRecorderCard({
       };
 
       recorder.onstop = () => {
+        const wasCancelled = cancelledRef.current;
+        cancelledRef.current = false;
         const finalMime = recorder.mimeType || mimeType || "audio/webm";
         const blob = new Blob(chunksRef.current, { type: finalMime });
+        chunksRef.current = [];
         cleanupStream();
         if (timerRef.current) {
           clearInterval(timerRef.current);
@@ -98,6 +186,8 @@ export default function VoiceRecorderCard({
         setIsRecording(false);
         setHoldMode(false);
         setElapsedSeconds(0);
+
+        if (wasCancelled) return;
 
         if (blob.size < 1000) {
           onError?.("Recording was too short. Hold or tap to speak for at least a second.");
@@ -141,7 +231,15 @@ export default function VoiceRecorderCard({
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== "inactive") {
       recorder.stop();
+    } else {
+      cleanupStream();
+      setIsRecording(false);
     }
+  }
+
+  function cancelRecording() {
+    cancelledRef.current = true;
+    stopRecording();
   }
 
   function handlePointerDown(e) {
@@ -476,6 +574,74 @@ export default function VoiceRecorderCard({
               className="rounded-full px-3.5 py-1.5 text-xs font-semibold bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary cursor-pointer"
             >
               Got it, continue
+            </button>
+          </div>
+        </div>
+      )}
+      {/* Listening Overlay: live saffron, white, and green aurora bloom reacting to mic volume */}
+      {isRecording && (
+        <div
+          role="dialog"
+          aria-live="polite"
+          aria-label="Listening for your expense"
+          className="fixed inset-x-0 bottom-0 z-40 pointer-events-none flex flex-col items-center justify-end h-56 sm:h-64 overflow-hidden"
+        >
+          {/* Subtle contrast scrim so the white band is clearly visible in light AND dark modes */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-slate-900/20 via-slate-900/5 to-transparent dark:from-black/55 dark:via-black/20"
+          />
+
+          {/* Three blooming aurora ribbons driven by live micLevel */}
+          <div
+            aria-hidden="true"
+            className={`aurora-ribbon-saffron absolute -bottom-10 left-[-8%] w-[52%] h-40 rounded-full transition-transform duration-100 ${
+              micLevel < 0.04 ? "aurora-idle-saffron" : ""
+            }`}
+            style={{
+              transform: `scaleY(${0.75 + micLevel * 0.95}) scaleX(${1 + micLevel * 0.14})`,
+              opacity: 0.65 + micLevel * 0.35,
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="aurora-ribbon-white absolute -bottom-8 left-[22%] w-[56%] h-44 rounded-full transition-transform duration-100 ring-1 ring-slate-200/50 dark:ring-white/20"
+            style={{
+              transform: `scaleY(${0.78 + micLevel * 1.05}) scaleX(${1 + micLevel * 0.12})`,
+              opacity: 0.8 + micLevel * 0.2,
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className={`aurora-ribbon-green absolute -bottom-10 right-[-8%] w-[52%] h-40 rounded-full transition-transform duration-100 ${
+              micLevel < 0.04 ? "aurora-idle-green" : ""
+            }`}
+            style={{
+              transform: `scaleY(${0.75 + micLevel * 0.95}) scaleX(${1 + micLevel * 0.14})`,
+              opacity: 0.65 + micLevel * 0.35,
+            }}
+          />
+
+          {/* Clear interactive controls above the bloom */}
+          <div className="relative z-10 pointer-events-auto mb-6 flex items-center gap-3 rounded-full bg-light-surface-card/95 dark:bg-dark-surface-card/95 border border-light-outline dark:border-dark-outline px-4 py-2 shadow-lg backdrop-blur-md">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums">
+              <span className="w-2 h-2 rounded-full bg-light-progress-coral dark:bg-dark-progress-coral" aria-hidden="true" />
+              Listening · {formatDuration(elapsedSeconds)} / 0:30
+            </span>
+            <button
+              type="button"
+              onClick={cancelRecording}
+              className="rounded-full border border-light-outline dark:border-dark-outline px-3 py-1 text-xs font-semibold hover:bg-light-surface-subtle dark:hover:bg-dark-surface-subtle cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="inline-flex items-center gap-1.5 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary px-3.5 py-1 text-xs font-semibold shadow-sm hover:opacity-95 cursor-pointer"
+            >
+              <Square className="w-3 h-3 fill-current" aria-hidden="true" />
+              <span>Stop</span>
             </button>
           </div>
         </div>

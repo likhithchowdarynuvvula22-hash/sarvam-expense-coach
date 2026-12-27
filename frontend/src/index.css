@@ -82,8 +82,8 @@
   --dm-ring-shadow-b: rgba(19, 136, 8, 0.2);
   --dm-aurora-saffron: rgba(255, 153, 51, 0.88);
   --dm-aurora-saffron-mid: rgba(255, 153, 51, 0.3);
-  --dm-aurora-white: rgba(255, 255, 255, 0.68);
-  --dm-aurora-white-mid: rgba(255, 255, 255, 0.22);
+  --dm-aurora-white: rgba(255, 255, 255, 0.96);
+  --dm-aurora-white-mid: rgba(226, 232, 240, 0.72);
   --dm-aurora-green: rgba(19, 136, 8, 0.9);
   --dm-aurora-green-mid: rgba(19, 136, 8, 0.32);
 }
