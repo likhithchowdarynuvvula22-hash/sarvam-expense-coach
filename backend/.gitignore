@@ -9,3 +9,5 @@ data/vapid-keys.json
 data/push-subscriptions.json
 data/push-state.json
 uploads/
+
+data/
