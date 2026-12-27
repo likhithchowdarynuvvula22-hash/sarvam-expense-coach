@@ -14,8 +14,10 @@ import {
   closeFamily,
   createFamily,
   createJoinRequest,
+  createUserFixedBill,
   createUserGoal,
   deleteUserExpense,
+  deleteUserFixedBill,
   deleteUserGoal,
   ensureUserSettings,
   FAMILY_SHARING_SUMMARY,
@@ -27,19 +29,24 @@ import {
   getPendingJoinRequests,
   getUserExpenses,
   getUserFamilyMembership,
+  getUserFixedBills,
   getUserGoals,
   getUserPendingRequest,
   hasLegacyJsonFiles,
   initDatabase,
   insertExpense,
   leaveFamily,
+  markFixedBillPaid,
   recordGoalTransaction,
   regenerateFamilyInvite,
   rejectJoinRequest,
   removeFamilyMember,
   revokeFamilyInvite,
+  syncFixedBillMismatch,
   transferFamilyAdmin,
+  undoFixedBillPayment,
   updateExpensePrivacy,
+  updateUserFixedBill,
   updateUserGoal,
   updateUserSettingsRow,
 } from "./db.js";
@@ -641,20 +648,21 @@ app.patch("/api/expenses/:id/privacy", requireAuth, (req, res) => {
 app.delete("/api/expenses/:id", requireAuth, (req, res) => {
   try {
     const { id } = req.params;
-    const deleted = deleteUserExpense(db, req.user.id, id);
+    const { deleted, unlinkedBillCount } = deleteUserExpense(db, req.user.id, id);
 
     if (!deleted) {
       return res.status(404).json({ error: "Expense not found" });
     }
 
     const expenses = getUserExpenses(db, req.user.id);
-    const settings = ensureUserSettings(db, req.user.id);
-    const budgetSummary = computeBudgetSummary(expenses, settings.monthlyBudget);
+    const fixedBills = buildFixedBillsResponse(req.user.id);
 
     res.json({
       deletedId: id,
+      unlinkedBillCount,
       expenses,
-      budgetSummary,
+      budgetSummary: fixedBills.budgetSummary,
+      fixedBills,
     });
   } catch (error) {
     console.error("DELETE /api/expenses/:id error:", error);
@@ -1288,6 +1296,92 @@ app.delete("/api/family", requireAuth, (req, res) => {
   try {
     closeFamily(db, req.user.id);
     res.json(buildFamilyStateResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+// ---- Fixed Bills Routes (strictly private per user, zero AI calls) ----
+function buildFixedBillsResponse(userId) {
+  const fixedBills = getUserFixedBills(db, userId);
+  const expenses = getUserExpenses(db, userId);
+  const settings = ensureUserSettings(db, userId);
+  const budgetSummary = computeBudgetSummary(expenses, settings.monthlyBudget);
+  const safeToSpend = Number(
+    (budgetSummary.monthlyBudget - budgetSummary.totalSpent - fixedBills.unpaidBillsTotal).toFixed(2),
+  );
+  return {
+    ...fixedBills,
+    safeToSpend,
+    budgetSummary,
+  };
+}
+
+app.get("/api/fixed-bills", requireAuth, (req, res) => {
+  try {
+    res.json(buildFixedBillsResponse(req.user.id));
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/fixed-bills", requireAuth, (req, res) => {
+  try {
+    const bill = createUserFixedBill(db, req.user.id, req.body || {});
+    res.status(201).json({ bill, ...buildFixedBillsResponse(req.user.id) });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.put("/api/fixed-bills/:id", requireAuth, (req, res) => {
+  try {
+    const bill = updateUserFixedBill(db, req.user.id, req.params.id, req.body || {});
+    const allExpenses = getUserExpenses(db, req.user.id);
+    res.json({ bill, allExpenses, ...buildFixedBillsResponse(req.user.id) });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/fixed-bills/:id/undo-payment", requireAuth, (req, res) => {
+  try {
+    const result = undoFixedBillPayment(db, req.user.id, req.params.id);
+    const allExpenses = getUserExpenses(db, req.user.id);
+    res.json({ ...result, allExpenses, ...buildFixedBillsResponse(req.user.id) });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/fixed-bills/:id/sync-mismatch", requireAuth, (req, res) => {
+  try {
+    const result = syncFixedBillMismatch(db, req.user.id, req.params.id);
+    const allExpenses = getUserExpenses(db, req.user.id);
+    res.json({ ...result, allExpenses, ...buildFixedBillsResponse(req.user.id) });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.delete("/api/fixed-bills/:id", requireAuth, (req, res) => {
+  try {
+    deleteUserFixedBill(db, req.user.id, req.params.id);
+    res.json({ ok: true, ...buildFixedBillsResponse(req.user.id) });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+app.post("/api/fixed-bills/:id/mark-paid", requireAuth, (req, res) => {
+  try {
+    const result = markFixedBillPaid(db, req.user.id, req.params.id);
+    const expenses = getUserExpenses(db, req.user.id);
+    res.status(result.alreadyPaid ? 200 : 201).json({
+      ...result,
+      allExpenses: expenses,
+      ...buildFixedBillsResponse(req.user.id),
+    });
   } catch (error) {
     res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
   }

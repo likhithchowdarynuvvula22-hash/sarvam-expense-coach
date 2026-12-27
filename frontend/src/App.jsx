@@ -19,6 +19,7 @@ import AuthScreen from "./components/AuthScreen";
 import BottomNav from "./components/BottomNav";
 import CheckInView from "./components/CheckInView";
 import FamilyView from "./components/FamilyView";
+import FixedBillsCard from "./components/FixedBillsCard";
 import GoalsView from "./components/GoalsView";
 import InsightsView from "./components/InsightsView";
 import ManualExpenseCard from "./components/ManualExpenseCard";
@@ -61,6 +62,16 @@ export default function App() {
   });
   const [expenses, setExpenses] = useState([]);
   const [goals, setGoals] = useState([]);
+  const [fixedBillsData, setFixedBillsData] = useState({
+    monthKey: "",
+    bills: [],
+    mismatches: [],
+    totalBills: 0,
+    paidBillsTotal: 0,
+    unpaidBillsTotal: 0,
+    paidCount: 0,
+    unpaidCount: 0,
+  });
   const [settings, setSettings] = useState({
     dailyEnabled: true,
     dailyTime: "21:00",
@@ -140,6 +151,26 @@ export default function App() {
     }
   }, []);
 
+  const fetchFixedBills = useCallback(async () => {
+    try {
+      const res = await apiFetch(`${API_BASE}/api/fixed-bills`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setFixedBillsData({
+        monthKey: data.monthKey || "",
+        bills: Array.isArray(data.bills) ? data.bills : [],
+        mismatches: Array.isArray(data.mismatches) ? data.mismatches : [],
+        totalBills: Number(data.totalBills) || 0,
+        paidBillsTotal: Number(data.paidBillsTotal) || 0,
+        unpaidBillsTotal: Number(data.unpaidBillsTotal) || 0,
+        paidCount: Number(data.paidCount) || 0,
+        unpaidCount: Number(data.unpaidCount) || 0,
+      });
+    } catch {
+      // ignore transient fixed bill load errors
+    }
+  }, []);
+
   const fetchGoals = useCallback(async () => {
     try {
       const res = await apiFetch(`${API_BASE}/api/goals`);
@@ -199,6 +230,9 @@ export default function App() {
           setExpectedUserId(null);
           setExpenses([]);
           setGoals([]);
+          setFixedBillsData({
+            monthKey: "", bills: [], totalBills: 0, paidBillsTotal: 0, unpaidBillsTotal: 0, paidCount: 0, unpaidCount: 0,
+          });
           setLatestResult(null);
           setReceiptDraft(null);
           setClaimFeedback({ type: "", text: "" });
@@ -275,7 +309,8 @@ export default function App() {
     fetchExpenses();
     fetchSettings();
     fetchGoals();
-  }, [user?.id, fetchExpenses, fetchSettings, fetchGoals]);
+    fetchFixedBills();
+  }, [user?.id, fetchExpenses, fetchSettings, fetchGoals, fetchFixedBills]);
 
   function handleAuthenticated(data) {
     setError("");
@@ -413,6 +448,9 @@ export default function App() {
           remainingBudget: data.budgetSummary.remainingBudget ?? 0,
           percentUsed: data.budgetSummary.percentUsed || 0,
         });
+      }
+      if (data.fixedBills) {
+        handleFixedBillsUpdate(data.fixedBills);
       }
     } catch (err) {
       setError(err.message || "Failed to process voice expense.");
@@ -575,6 +613,9 @@ export default function App() {
           percentUsed: data.budgetSummary.percentUsed || 0,
         });
       }
+      if (data.fixedBills) {
+        handleFixedBillsUpdate(data.fixedBills);
+      }
     } catch (err) {
       setError(err.message || "Delete failed");
     } finally {
@@ -636,6 +677,34 @@ export default function App() {
     setEditingBudget(false);
     setBudgetError("");
   }
+
+  function handleFixedBillsUpdate(data) {
+    setFixedBillsData({
+      monthKey: data.monthKey || "",
+      bills: Array.isArray(data.bills) ? data.bills : [],
+      mismatches: Array.isArray(data.mismatches) ? data.mismatches : [],
+      totalBills: Number(data.totalBills) || 0,
+      paidBillsTotal: Number(data.paidBillsTotal) || 0,
+      unpaidBillsTotal: Number(data.unpaidBillsTotal) || 0,
+      paidCount: Number(data.paidCount) || 0,
+      unpaidCount: Number(data.unpaidCount) || 0,
+    });
+    if (Array.isArray(data.allExpenses)) {
+      setExpenses(data.allExpenses);
+    }
+    if (data.budgetSummary) {
+      setBudget({
+        totalSpent: data.budgetSummary.totalSpent || 0,
+        monthlyBudget: data.budgetSummary.monthlyBudget,
+        remainingBudget: data.budgetSummary.remainingBudget,
+        percentUsed: data.budgetSummary.percentUsed,
+      });
+    }
+  }
+
+  const safeToSpend = Number(
+    (budget.monthlyBudget - budget.totalSpent - (Number(fixedBillsData.unpaidBillsTotal) || 0)).toFixed(2),
+  );
 
   const mainGoal = useMemo(
     () => goals.find((g) => g.isPrimary) || goals[0] || null,
@@ -1017,6 +1086,33 @@ export default function App() {
                       </span>
                     </div>
                   </div>
+
+                  {/* Safe to spend = budget - spent - unpaid bills this month */}
+                  <div
+                    className={`rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-2 ${
+                      safeToSpend < 0
+                        ? "bg-light-error-soft/50 dark:bg-dark-error-soft/40 border-light-progress-coral/40"
+                        : "bg-light-primary-soft/55 dark:bg-dark-primary-soft/45 border-light-primary/25 dark:border-dark-primary/25"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-light-on-surface-card dark:text-dark-on-surface-card">
+                        Safe to spend
+                      </p>
+                      <p className="text-[11px] text-light-on-surface-muted dark:text-dark-on-surface-muted">
+                        Budget − spent − {formatINR(fixedBillsData.unpaidBillsTotal)} unpaid bills
+                      </p>
+                    </div>
+                    <span
+                      className={`text-base font-bold tabular-nums shrink-0 ${
+                        safeToSpend < 0
+                          ? "text-light-error dark:text-dark-error"
+                          : "text-light-primary dark:text-dark-primary"
+                      }`}
+                    >
+                      {formatINR(safeToSpend)}
+                    </span>
+                  </div>
                 </article>
 
                 {/* 3. Hero: Large round microphone button with saffron-white-green ring */}
@@ -1160,7 +1256,13 @@ export default function App() {
                   </p>
                 </article>
 
-                {/* 4.5 Main Savings Goal Card (private, not counted as expense) */}
+                {/* 4.5 Fixed Bills (private, zero AI calls) */}
+                <FixedBillsCard
+                  fixedBillsData={fixedBillsData}
+                  onUpdate={handleFixedBillsUpdate}
+                />
+
+                {/* 4.6 Main Savings Goal Card (private, not counted as expense) */}
                 <article className="w-full rounded-3xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-4 sm:p-5 shadow-xs flex flex-col gap-3">
                   <header className="flex items-center justify-between gap-2">
                     <h2 className="text-base font-semibold flex items-center gap-2">

@@ -162,6 +162,35 @@ export function initDatabase(dbPath) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_goal_entries_goal ON savings_goal_entries(goal_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS fixed_bills (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      amount REAL NOT NULL,
+      due_day INTEGER NOT NULL CHECK(due_day >= 1 AND due_day <= 31),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_fixed_bills_user ON fixed_bills(user_id, due_day ASC);
+
+    CREATE TABLE IF NOT EXISTS fixed_bill_payments (
+      id TEXT PRIMARY KEY,
+      bill_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      month_key TEXT NOT NULL,
+      expense_id TEXT,
+      amount REAL NOT NULL,
+      paid_at TEXT NOT NULL,
+      UNIQUE(bill_id, month_key),
+      FOREIGN KEY (bill_id) REFERENCES fixed_bills(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (expense_id) REFERENCES expenses(id) ON DELETE SET NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_fixed_bill_payments_user_month ON fixed_bill_payments(user_id, month_key);
   `);
 
   return db;
@@ -258,10 +287,25 @@ export function insertExpense(db, userId, expense) {
 }
 
 export function deleteUserExpense(db, userId, expenseId) {
-  const result = db
-    .prepare(`DELETE FROM expenses WHERE id = ? AND user_id = ?`)
-    .run(expenseId, userId);
-  return result.changes > 0;
+  let deleted = false;
+  let unlinkedBillCount = 0;
+  db.exec("BEGIN;");
+  try {
+    const payDel = db
+      .prepare(`DELETE FROM fixed_bill_payments WHERE expense_id = ? AND user_id = ?`)
+      .run(expenseId, userId);
+    unlinkedBillCount = payDel.changes;
+
+    const result = db
+      .prepare(`DELETE FROM expenses WHERE id = ? AND user_id = ?`)
+      .run(expenseId, userId);
+    deleted = result.changes > 0;
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+  return { deleted, unlinkedBillCount };
 }
 
 export function updateExpensePrivacy(db, userId, expenseId, isPrivate) {
@@ -1326,4 +1370,335 @@ export function recordGoalTransaction(db, userId, goalId, input) {
   }
 
   return hydrateGoal(db, db.prepare(`SELECT * FROM savings_goals WHERE id = ?`).get(goalId));
+}
+
+// ---- Fixed Bills Helpers (private per user, zero AI calls) ----
+
+export function getCurrentIstMonthKey(now = new Date()) {
+  return toIstYmd(now).slice(0, 7); // "YYYY-MM"
+}
+
+export function getUserFixedBills(db, userId, now = new Date()) {
+  const monthKey = getCurrentIstMonthKey(now);
+  const rows = db
+    .prepare(
+      `SELECT b.*,
+              p.id AS payment_id,
+              p.expense_id AS payment_expense_id,
+              p.paid_at AS payment_paid_at,
+              p.amount AS payment_amount,
+              e.amount AS expense_amount
+       FROM fixed_bills b
+       LEFT JOIN fixed_bill_payments p
+         ON p.bill_id = b.id AND p.month_key = ? AND p.user_id = ?
+       LEFT JOIN expenses e
+         ON e.id = p.expense_id AND e.user_id = ?
+       WHERE b.user_id = ?
+       ORDER BY b.due_day ASC, b.created_at ASC`,
+    )
+    .all(monthKey, userId, userId, userId);
+
+  const mismatches = [];
+  const bills = rows.map((row) => {
+    const billAmount = Number(row.amount);
+    const isPaid = Boolean(row.payment_id);
+    const paymentAmount =
+      row.payment_amount !== null && row.payment_amount !== undefined
+        ? Number(row.payment_amount)
+        : null;
+    const expenseAmount =
+      row.expense_amount !== null && row.expense_amount !== undefined
+        ? Number(row.expense_amount)
+        : null;
+    const hasMismatch =
+      isPaid &&
+      ((paymentAmount !== null && Math.abs(paymentAmount - billAmount) > 0.001) ||
+        (expenseAmount !== null && Math.abs(expenseAmount - billAmount) > 0.001));
+
+    if (hasMismatch) {
+      mismatches.push({
+        billId: row.id,
+        billName: row.name,
+        monthKey,
+        billAmount,
+        paymentAmount,
+        expenseAmount,
+      });
+    }
+
+    return {
+      id: row.id,
+      name: row.name,
+      amount: billAmount,
+      dueDay: Number(row.due_day),
+      isPaidThisMonth: isPaid,
+      paidAt: row.payment_paid_at || null,
+      paidExpenseId: row.payment_expense_id || null,
+      paidAmount: paymentAmount,
+      linkedExpenseAmount: expenseAmount,
+      hasMismatch,
+      monthKey,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  });
+
+  const totalBills = Number(bills.reduce((s, b) => s + b.amount, 0).toFixed(2));
+  const paidBillsTotal = Number(
+    bills.filter((b) => b.isPaidThisMonth).reduce((s, b) => s + b.amount, 0).toFixed(2),
+  );
+  const unpaidBillsTotal = Number(
+    bills.filter((b) => !b.isPaidThisMonth).reduce((s, b) => s + b.amount, 0).toFixed(2),
+  );
+
+  return {
+    monthKey,
+    bills,
+    mismatches,
+    totalBills,
+    paidBillsTotal,
+    unpaidBillsTotal,
+    paidCount: bills.filter((b) => b.isPaidThisMonth).length,
+    unpaidCount: bills.filter((b) => !b.isPaidThisMonth).length,
+  };
+}
+
+export function createUserFixedBill(db, userId, input) {
+  const name = typeof input.name === "string" ? input.name.trim().slice(0, 80) : "";
+  if (!name) throw httpError("Please enter a bill name.", 400);
+
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) {
+    throw httpError("Bill amount must be a positive number.", 400);
+  }
+
+  const dueDay = Number(input.dueDay);
+  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) {
+    throw httpError("Due day must be a whole number between 1 and 31.", 400);
+  }
+
+  const id = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO fixed_bills (id, user_id, name, amount, due_day, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, userId, name, Number(amount.toFixed(2)), dueDay, nowIso, nowIso);
+
+  return { id, name, amount: Number(amount.toFixed(2)), dueDay };
+}
+
+export function updateUserFixedBill(db, userId, billId, input, now = new Date()) {
+  const existing = db
+    .prepare(`SELECT * FROM fixed_bills WHERE id = ? AND user_id = ?`)
+    .get(billId, userId);
+  if (!existing) throw httpError("Fixed bill not found.", 404);
+
+  const name =
+    input.name !== undefined
+      ? typeof input.name === "string"
+        ? input.name.trim().slice(0, 80)
+        : ""
+      : existing.name;
+  if (!name) throw httpError("Please enter a bill name.", 400);
+
+  const amount = input.amount !== undefined ? Number(input.amount) : Number(existing.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) {
+    throw httpError("Bill amount must be a positive number.", 400);
+  }
+  const roundedAmount = Number(amount.toFixed(2));
+
+  const dueDay = input.dueDay !== undefined ? Number(input.dueDay) : Number(existing.due_day);
+  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) {
+    throw httpError("Due day must be a whole number between 1 and 31.", 400);
+  }
+
+  const nowIso = now.toISOString();
+  const monthKey = getCurrentIstMonthKey(now);
+  let updatedLinkedExpense = false;
+
+  // Update bill AND this month's linked payment & expense in ONE transaction.
+  // Never creates a second expense and never touches earlier months.
+  db.exec("BEGIN;");
+  try {
+    db.prepare(
+      `UPDATE fixed_bills SET name = ?, amount = ?, due_day = ?, updated_at = ?
+       WHERE id = ? AND user_id = ?`,
+    ).run(name, roundedAmount, dueDay, nowIso, billId, userId);
+
+    const thisMonthPayment = db
+      .prepare(
+        `SELECT * FROM fixed_bill_payments WHERE bill_id = ? AND month_key = ? AND user_id = ?`,
+      )
+      .get(billId, monthKey, userId);
+
+    if (thisMonthPayment) {
+      db.prepare(
+        `UPDATE fixed_bill_payments SET amount = ? WHERE id = ? AND user_id = ?`,
+      ).run(roundedAmount, thisMonthPayment.id, userId);
+
+      if (thisMonthPayment.expense_id) {
+        const expUpd = db
+          .prepare(
+            `UPDATE expenses SET amount = ?, merchant = ? WHERE id = ? AND user_id = ?`,
+          )
+          .run(roundedAmount, name, thisMonthPayment.expense_id, userId);
+        updatedLinkedExpense = expUpd.changes > 0;
+      }
+    }
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return { id: billId, name, amount: roundedAmount, dueDay, updatedLinkedExpense };
+}
+
+export function undoFixedBillPayment(db, userId, billId, now = new Date()) {
+  const bill = db
+    .prepare(`SELECT * FROM fixed_bills WHERE id = ? AND user_id = ?`)
+    .get(billId, userId);
+  if (!bill) throw httpError("Fixed bill not found.", 404);
+
+  const monthKey = getCurrentIstMonthKey(now);
+  let undone = false;
+  let removedExpenseId = null;
+
+  db.exec("BEGIN;");
+  try {
+    const payment = db
+      .prepare(
+        `SELECT * FROM fixed_bill_payments WHERE bill_id = ? AND month_key = ? AND user_id = ?`,
+      )
+      .get(billId, monthKey, userId);
+
+    if (payment) {
+      removedExpenseId = payment.expense_id || null;
+      db.prepare(`DELETE FROM fixed_bill_payments WHERE id = ? AND user_id = ?`).run(
+        payment.id,
+        userId,
+      );
+      if (removedExpenseId) {
+        db.prepare(`DELETE FROM expenses WHERE id = ? AND user_id = ?`).run(
+          removedExpenseId,
+          userId,
+        );
+      }
+      undone = true;
+    }
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return { undone, removedExpenseId, monthKey };
+}
+
+export function syncFixedBillMismatch(db, userId, billId, now = new Date()) {
+  const bill = db
+    .prepare(`SELECT * FROM fixed_bills WHERE id = ? AND user_id = ?`)
+    .get(billId, userId);
+  if (!bill) throw httpError("Fixed bill not found.", 404);
+
+  const monthKey = getCurrentIstMonthKey(now);
+  const billAmount = Number(bill.amount);
+  let synced = false;
+
+  db.exec("BEGIN;");
+  try {
+    const payment = db
+      .prepare(
+        `SELECT * FROM fixed_bill_payments WHERE bill_id = ? AND month_key = ? AND user_id = ?`,
+      )
+      .get(billId, monthKey, userId);
+    if (payment) {
+      db.prepare(`UPDATE fixed_bill_payments SET amount = ? WHERE id = ? AND user_id = ?`).run(
+        billAmount,
+        payment.id,
+        userId,
+      );
+      if (payment.expense_id) {
+        db.prepare(`UPDATE expenses SET amount = ?, merchant = ? WHERE id = ? AND user_id = ?`).run(
+          billAmount,
+          bill.name,
+          payment.expense_id,
+          userId,
+        );
+      }
+      synced = true;
+    }
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return { synced, monthKey, billAmount };
+}
+
+export function deleteUserFixedBill(db, userId, billId) {
+  const result = db
+    .prepare(`DELETE FROM fixed_bills WHERE id = ? AND user_id = ?`)
+    .run(billId, userId);
+  if (result.changes === 0) throw httpError("Fixed bill not found.", 404);
+  return { ok: true };
+}
+
+export function markFixedBillPaid(db, userId, billId, now = new Date()) {
+  const bill = db
+    .prepare(`SELECT * FROM fixed_bills WHERE id = ? AND user_id = ?`)
+    .get(billId, userId);
+  if (!bill) throw httpError("Fixed bill not found.", 404);
+
+  const todayIst = toIstYmd(now);
+  const monthKey = todayIst.slice(0, 7);
+  const nowIso = now.toISOString();
+  const paymentId = crypto.randomUUID();
+  const expenseId = crypto.randomUUID();
+  const amount = Number(bill.amount);
+
+  let alreadyPaid = false;
+  let createdExpense = null;
+
+  db.exec("BEGIN;");
+  try {
+    // Check/insert payment atomically with UNIQUE(bill_id, month_key) to prevent duplicates
+    const existingPay = db
+      .prepare(`SELECT id FROM fixed_bill_payments WHERE bill_id = ? AND month_key = ?`)
+      .get(billId, monthKey);
+    if (existingPay) {
+      alreadyPaid = true;
+    } else {
+      db.prepare(
+        `INSERT INTO expenses (
+          id, user_id, amount, merchant, category, date,
+          nudge, transcript, language_code, source, is_private, created_at
+        ) VALUES (?, ?, ?, ?, 'Bills & Utilities', ?, ?, '', 'en-IN', 'fixed_bill', 0, ?)`,
+      ).run(
+        expenseId,
+        userId,
+        amount,
+        bill.name,
+        todayIst,
+        `Fixed bill marked paid for ${monthKey}.`,
+        nowIso,
+      );
+
+      db.prepare(
+        `INSERT INTO fixed_bill_payments (id, bill_id, user_id, month_key, expense_id, amount, paid_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(paymentId, billId, userId, monthKey, expenseId, amount, nowIso);
+
+      createdExpense = rowToExpense(
+        db.prepare(`SELECT * FROM expenses WHERE id = ?`).get(expenseId),
+      );
+    }
+    db.exec("COMMIT;");
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
+
+  return { alreadyPaid, expense: createdExpense, monthKey };
 }
