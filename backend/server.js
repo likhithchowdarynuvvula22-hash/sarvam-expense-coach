@@ -64,6 +64,11 @@ import {
   verifyPassword,
 } from "./auth.js";
 import {
+  buildSpokenAffordReply,
+  computeAffordability,
+  parseAffordQuestionWithLlm,
+} from "./affordService.js";
+import {
   computeCheckinSummary,
   createPushService,
   MAX_MONTHLY_BUDGET,
@@ -1298,6 +1303,173 @@ app.delete("/api/family", requireAuth, (req, res) => {
     res.json(buildFamilyStateResponse(req.user.id));
   } catch (error) {
     res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+// ---- "Can I afford this?" Routes (math strictly in code; NEVER saves an expense) ----
+function runAffordCheckForUser(userId, item, price) {
+  const expenses = getUserExpenses(db, userId);
+  const settings = ensureUserSettings(db, userId);
+  const fixedBills = getUserFixedBills(db, userId);
+  const goals = getUserGoals(db, userId);
+  const mainGoal = goals.find((g) => g.isPrimary) || goals[0] || null;
+  const budgetSummary = computeBudgetSummary(expenses, settings.monthlyBudget);
+
+  return computeAffordability({
+    item,
+    price,
+    monthlyBudget: budgetSummary.monthlyBudget,
+    totalSpent: budgetSummary.totalSpent,
+    unpaidBillsTotal: fixedBills.unpaidBillsTotal,
+    dailyLimit: settings.dailyLimit,
+    mainGoal,
+  });
+}
+
+// Typed question: ZERO Sarvam AI credits used
+app.post("/api/afford/check", requireAuth, (req, res) => {
+  try {
+    const rawPrice = req.body?.price;
+    const price = Number(rawPrice);
+    if (
+      rawPrice === "" ||
+      rawPrice === null ||
+      rawPrice === undefined ||
+      !Number.isFinite(price) ||
+      price <= 0
+    ) {
+      return res.status(400).json({ error: "Please enter a valid positive price." });
+    }
+    const item = typeof req.body?.item === "string" ? req.body.item.trim() : "";
+    const result = runAffordCheckForUser(req.user.id, item, price);
+    res.json({ source: "typed", result });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+  }
+});
+
+// Spoken question: Sarvam ONLY understands the question (STT + {item, price}) and speaks the code-computed answer (TTS)
+app.post("/api/afford/voice", requireAuth, upload.any(), async (req, res) => {
+  try {
+    const client = getSarvamClient();
+    const uploadedFile =
+      req.file || (Array.isArray(req.files) && req.files.length > 0 ? req.files[0] : null);
+
+    if (!uploadedFile || !uploadedFile.buffer?.length) {
+      return res.status(400).json({
+        error: "Please upload an audio clip in multipart/form-data (field name: audio).",
+      });
+    }
+
+    const requestedLang =
+      typeof req.body?.languageCode === "string" && req.body.languageCode.trim()
+        ? req.body.languageCode.trim()
+        : "unknown";
+
+    // 1) STT with saaras:v4
+    const filename = inferAudioFilename(uploadedFile);
+    const sttResponse = await client.speechToText.transcribe({
+      file: {
+        data: uploadedFile.buffer,
+        filename,
+        contentType: uploadedFile.mimetype || "audio/webm",
+      },
+      model: "saaras:v4",
+      mode: "transcribe",
+      language_code: requestedLang,
+    });
+
+    const transcript = sttResponse.transcript?.trim() || "";
+    const isAutoMode = requestedLang === "unknown";
+    const detectedLanguage =
+      sttResponse.language_code && sttResponse.language_code !== "unknown"
+        ? sttResponse.language_code
+        : isAutoMode
+          ? "unknown"
+          : requestedLang;
+
+    if (!transcript) {
+      return res.status(422).json({
+        error: "Could not hear your question. Please try speaking again or type it instead.",
+      });
+    }
+
+    const replyLang = !isAutoMode
+      ? requestedLang
+      : detectedLanguage !== "unknown"
+        ? detectedLanguage
+        : "en-IN";
+
+    // 2) Extract ONLY { item, price } via sarvam-105b — NEVER guesses a missing price
+    const { item, price } = await parseAffordQuestionWithLlm(
+      client,
+      transcript,
+      extractJsonObject,
+    );
+
+    if (price === null) {
+      return res.json({
+        source: "voice",
+        needsPrice: true,
+        transcript,
+        languageCode: replyLang,
+        item,
+        price: null,
+        message: item
+          ? `I heard "${item}", but the price wasn't clear. Please type the price below to check.`
+          : "I couldn't hear a clear price. Please type the price below to check.",
+      });
+    }
+
+    // 3) Calculate affordability strictly in code (NEVER with AI, NEVER saved as an expense)
+    const result = runAffordCheckForUser(req.user.id, item, price);
+    const spokenText = buildSpokenAffordReply(result, replyLang);
+
+    // 4) Speak the code-computed answer via bulbul:v4-flash (if supported for replyLang)
+    const ttsConfig = resolveTtsConfig(replyLang);
+    let audioBase64 = null;
+    let audioMimeType = "audio/mpeg";
+    let ttsError = null;
+
+    if (!ttsConfig.supported) {
+      ttsError = ttsConfig.reason;
+    } else {
+      try {
+        const ttsResponse = await client.textToSpeech.convert({
+          text: spokenText,
+          language_code: ttsConfig.languageCode,
+          model: "bulbul:v4-flash",
+          speaker: ttsConfig.speaker,
+          output_audio_codec: "mp3",
+          enable_preprocessing: true,
+          pace: 1.0,
+        });
+        audioBase64 = ttsResponse.audios?.[0] || null;
+        if (!audioBase64) {
+          ttsError = `Audio unavailable for ${getLanguageName(replyLang)}. Showing text answer instead.`;
+        }
+      } catch (err) {
+        ttsError = `Audio unavailable for ${getLanguageName(replyLang)}: ${formatErrorMessage(err)}`;
+      }
+    }
+
+    res.json({
+      source: "voice",
+      needsPrice: false,
+      transcript,
+      languageCode: replyLang,
+      result,
+      spokenText,
+      audioBase64,
+      audioMimeType,
+      ttsError,
+    });
+  } catch (error) {
+    console.error("POST /api/afford/voice error:", error);
+    const status = error.statusCode || error.status || 500;
+    res.status(status >= 400 && status < 600 ? status : 500).json({
+      error: formatErrorMessage(error),
+    });
   }
 });
 

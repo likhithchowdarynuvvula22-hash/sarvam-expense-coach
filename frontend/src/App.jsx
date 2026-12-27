@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AffordCheckCard from "./components/AffordCheckCard";
 import AuthScreen from "./components/AuthScreen";
 import BottomNav from "./components/BottomNav";
 import CheckInView from "./components/CheckInView";
@@ -1261,6 +1262,9 @@ export default function App() {
                   fixedBillsData={fixedBillsData}
                   onUpdate={handleFixedBillsUpdate}
                 />
+
+                {/* 4.55 Can I afford this? (typed = zero AI credits, never saved as expense) */}
+                <AffordCheckCard selectedLanguage={selectedLanguage} />
 
                 {/* 4.6 Main Savings Goal Card (private, not counted as expense) */}
                 <article className="w-full rounded-3xl bg-light-surface-card dark:bg-dark-surface-card border border-light-outline dark:border-dark-outline p-4 sm:p-5 shadow-xs flex flex-col gap-3">
