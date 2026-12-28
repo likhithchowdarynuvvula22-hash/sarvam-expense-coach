@@ -25,6 +25,13 @@ DhanaMitra helps Indian households track everyday spending, understand where mon
   - Fields: required amount, required category (icon chips), optional merchant/item (defaults to category name), date (default today in `Asia/Kolkata`, no future dates), and per-row **Private / Shared** toggle.
   - Multi-item batch entry with **Add another** and a live running total. Saved atomically — if one row is invalid, nothing is saved and invalid rows are highlighted.
   - Double-save protection via client submit lock and per-row `clientId` (`INSERT OR IGNORE`).
+- **Bank Statement Import (CSV, Zero AI Credits)**
+  - Accessible via **Import CSV** beside **Add manually** on Home (max 2 MB `.csv`).
+  - **Processed in memory only** — the uploaded file is never stored on disk, and account numbers, masked card numbers, UTRs, and UPI IDs are stripped from saved descriptions.
+  - Lets you map **Date** (Indian `DD/MM/YYYY`), **Description**, and **Debit** columns with auto-suggested defaults and sample row preview.
+  - Imports **debits only** (skips credits, blank rows, and invalid/future dates).
+  - Shows a review list with editable categories, **Private / Shared** toggles, tick/untick checkboxes, and duplicate warnings (against both already-saved expenses and rows inside the CSV, unticked by default). Saves **only** what you confirm via `POST /api/expenses`.
+  - Older imports do **not** affect check-in streaks and respect family join-date rules.
 - **Languages & Localised Interface**
   - Default language mode is **Auto** (`unknown`), using Sarvam speech-to-text auto-detection so replies stay in the spoken language.
   - Explicit language pills: Auto, తెలుగు (`te-IN`), हिंदी (`hi-IN`), English (`en-IN`), தமிழ் (`ta-IN`), ಕನ್ನಡ (`kn-IN`), മലയാളം (`ml-IN`).
@@ -89,6 +96,7 @@ Only **voice logging**, **bill/receipt scanning**, and **spoken "Can I afford th
 ### Features That Use No Sarvam AI Credits
 
 - **Manual expense entry** (uses built-in category savings tips)
+- **Bank statement import (CSV)** (in-memory parser, keyword category suggestions, privacy scrubbing)
 - **Fixed Bills & Safe to spend** (create, edit, delete, mark paid, undo payment, mismatch sync)
 - **Typed "Can I afford this?"** checks
 - **Daily & weekly spending limits** (personal and family)
@@ -118,6 +126,7 @@ sarvam-expense-coach/
 │   ├── db.js                # SQLite schema & helpers (users, sessions, expenses, families, goals, bills, push)
 │   ├── auth.js              # scrypt password hashing, session cookies, rate limiter
 │   ├── affordService.js     # Pure code affordability math, IST days left, LLM {item, price} parser
+│   ├── csvStatementService.js # In-memory CSV parser, DD/MM/YYYY, UPI/account scrubbing, duplicate flags
 │   ├── receiptService.js    # Sarvam Document AI extract/polling, PDF page check, DD/MM/YYYY parsing
 │   ├── pushService.js       # VAPID setup, per-user push subscriptions & IST scheduler
 │   ├── i18n.js              # Native-script greetings and check-in push messages (6 languages)
@@ -150,6 +159,7 @@ sarvam-expense-coach/
 │   │   │   ├── InsightsView.jsx
 │   │   │   ├── ManualExpenseCard.jsx
 │   │   │   ├── ReceiptReviewCard.jsx
+│   │   │   ├── StatementImportCard.jsx
 │   │   │   ├── ThemeToggle.jsx
 │   │   │   ├── TransactionsList.jsx
 │   │   │   ├── TranscriptCoachCard.jsx

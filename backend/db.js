@@ -191,6 +191,13 @@ export function initDatabase(dbPath) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_fixed_bill_payments_user_month ON fixed_bill_payments(user_id, month_key);
+
+    CREATE TABLE IF NOT EXISTS sarvam_usage (
+      date_key TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (date_key, scope)
+    );
   `);
 
   // Safe migration: add weekly_limit column to user_settings if missing
@@ -1757,4 +1764,76 @@ export function markFixedBillPaid(db, userId, billId, now = new Date()) {
   }
 
   return { alreadyPaid, expense: createdExpense, monthKey };
+}
+
+// ---- Persistent Daily Sarvam AI Quota (survives restarts on Render) ----
+
+const GLOBAL_QUOTA_SCOPE = "__global__";
+
+export function consumeSarvamQuota(
+  db,
+  userId,
+  userLimit = 25,
+  globalLimit = 200,
+  now = new Date(),
+) {
+  const dateKey = toIstYmd(now);
+  const safeUserLimit = Math.max(0, Math.floor(Number(userLimit)));
+  const safeGlobalLimit = Math.max(0, Math.floor(Number(globalLimit)));
+
+  db.exec("BEGIN;");
+  try {
+    const userRow = db
+      .prepare(`SELECT count FROM sarvam_usage WHERE date_key = ? AND scope = ?`)
+      .get(dateKey, userId);
+    const userUsed = userRow ? Number(userRow.count) : 0;
+
+    if (userUsed >= safeUserLimit) {
+      db.exec("COMMIT;");
+      return {
+        allowed: false,
+        reason: `Daily AI limit reached (${safeUserLimit} requests per user today). Use manual entry, CSV import, or try again tomorrow.`,
+        scope: "user",
+        userUsed,
+        userLimit: safeUserLimit,
+      };
+    }
+
+    const globalRow = db
+      .prepare(`SELECT count FROM sarvam_usage WHERE date_key = ? AND scope = ?`)
+      .get(dateKey, GLOBAL_QUOTA_SCOPE);
+    const globalUsed = globalRow ? Number(globalRow.count) : 0;
+
+    if (globalUsed >= safeGlobalLimit) {
+      db.exec("COMMIT;");
+      return {
+        allowed: false,
+        reason: "The app's daily AI quota has been reached. Manual entry, CSV import, Fixed Bills, Goals, and typed checks still work!",
+        scope: "global",
+        globalUsed,
+        globalLimit: safeGlobalLimit,
+      };
+    }
+
+    db.prepare(
+      `INSERT INTO sarvam_usage (date_key, scope, count) VALUES (?, ?, 1)
+       ON CONFLICT(date_key, scope) DO UPDATE SET count = count + 1`,
+    ).run(dateKey, userId);
+    db.prepare(
+      `INSERT INTO sarvam_usage (date_key, scope, count) VALUES (?, ?, 1)
+       ON CONFLICT(date_key, scope) DO UPDATE SET count = count + 1`,
+    ).run(dateKey, GLOBAL_QUOTA_SCOPE);
+
+    db.exec("COMMIT;");
+    return {
+      allowed: true,
+      userUsed: userUsed + 1,
+      userLimit: safeUserLimit,
+      globalUsed: globalUsed + 1,
+      globalLimit: safeGlobalLimit,
+    };
+  } catch (err) {
+    db.exec("ROLLBACK;");
+    throw err;
+  }
 }

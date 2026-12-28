@@ -193,6 +193,11 @@ export function createPushService({ dataDir, db }) {
     if (envPub && envPriv) {
       keys = { publicKey: envPub, privateKey: envPriv };
     } else {
+      if (process.env.NODE_ENV === "production") {
+        console.warn(
+          "Warning: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are not set in environment variables. Generating/using local file keys — push subscriptions will break if ephemeral storage resets.",
+        );
+      }
       const existing = await readJsonFile(vapidFile, null);
       if (existing?.publicKey && existing?.privateKey) {
         keys = existing;

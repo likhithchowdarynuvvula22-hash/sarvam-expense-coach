@@ -1,5 +1,6 @@
 import "dotenv/config";
 import crypto from "node:crypto";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +13,7 @@ import {
   cancelUserJoinRequest,
   claimLegacyDataForUser,
   closeFamily,
+  consumeSarvamQuota,
   createFamily,
   createJoinRequest,
   createUserFixedBill,
@@ -105,6 +107,26 @@ const DATABASE_PATH = process.env.DATABASE_PATH
 const db = initDatabase(DATABASE_PATH);
 const authLimiter = createAuthAttemptLimiter({ maxAttempts: 5, windowMs: 15 * 60_000 });
 const inviteCodeLimiter = createAuthAttemptLimiter({ maxAttempts: 5, windowMs: 15 * 60_000 });
+
+const SARVAM_USER_DAILY_LIMIT = Number(process.env.SARVAM_USER_DAILY_LIMIT) || 25;
+const SARVAM_GLOBAL_DAILY_LIMIT = Number(process.env.SARVAM_GLOBAL_DAILY_LIMIT) || 200;
+
+function enforceSarvamQuota(req, res, next) {
+  const result = consumeSarvamQuota(
+    db,
+    req.user.id,
+    SARVAM_USER_DAILY_LIMIT,
+    SARVAM_GLOBAL_DAILY_LIMIT,
+  );
+  if (!result.allowed) {
+    return res.status(429).json({
+      error: result.reason,
+      code: "SARVAM_DAILY_QUOTA_EXCEEDED",
+      scope: result.scope,
+    });
+  }
+  next();
+}
 
 function isLegacyClaimConfigured() {
   const code = process.env.LEGACY_CLAIM_CODE?.trim();
@@ -207,6 +229,9 @@ function getLanguageName(code) {
 }
 
 const app = express();
+
+// Trust Render's reverse proxy so req.secure (Secure cookies) and req.ip (rate limits) are accurate
+app.set("trust proxy", 1);
 
 const allowedOrigins = process.env.FRONTEND_ORIGIN
   ? process.env.FRONTEND_ORIGIN.split(",").map((origin) => origin.trim())
@@ -883,6 +908,7 @@ app.post("/api/expenses", requireAuth, (req, res) => {
 app.post(
   "/api/expense/receipt",
   requireAuth,
+  enforceSarvamQuota,
   receiptRateLimit,
   receiptUpload.single("receipt"),
   async (req, res) => {
@@ -954,7 +980,7 @@ app.post(
   },
 );
 
-app.post("/api/expense/voice", requireAuth, upload.any(), async (req, res) => {
+app.post("/api/expense/voice", requireAuth, enforceSarvamQuota, upload.any(), async (req, res) => {
   try {
     const client = getSarvamClient();
 
@@ -1455,7 +1481,7 @@ app.post("/api/afford/check", requireAuth, (req, res) => {
 });
 
 // Spoken question: Sarvam ONLY understands the question (STT + {item, price}) and speaks the code-computed answer (TTS)
-app.post("/api/afford/voice", requireAuth, upload.any(), async (req, res) => {
+app.post("/api/afford/voice", requireAuth, enforceSarvamQuota, upload.any(), async (req, res) => {
   try {
     const client = getSarvamClient();
     const uploadedFile =
@@ -1841,6 +1867,20 @@ app.post("/api/push/test", requireAuth, async (req, res) => {
   }
 });
 
+// Return JSON 404 for unknown /api routes so the SPA fallback never masks API errors
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "API route not found." });
+});
+
+// Serve built frontend (single Render web service) when frontend/dist exists
+const FRONTEND_DIST = path.resolve(__dirname, "../frontend/dist");
+if (fsSync.existsSync(FRONTEND_DIST)) {
+  app.use(express.static(FRONTEND_DIST));
+  app.get(/^(?!\/api(?:\/|$)).*/, (_req, res) => {
+    res.sendFile(path.join(FRONTEND_DIST, "index.html"));
+  });
+}
+
 // Express 5 error handler (catches multer size/type errors, etc.)
 app.use((err, req, res, _next) => {
   if (req?.file?.path) {
@@ -1864,8 +1904,8 @@ fs.mkdir(DATA_DIR, { recursive: true })
   .then(async () => {
     await pushService.initVapid();
     pushService.startScheduler();
-    app.listen(PORT, () => {
-      console.log(`DhanaMitra backend running at http://localhost:${PORT}`);
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`DhanaMitra server running on port ${PORT}`);
       const hasKey = Boolean(
         process.env.SARVAM_API_KEY?.trim() &&
           process.env.SARVAM_API_KEY.trim() !== "your_sarvam_api_key_here",
