@@ -69,6 +69,11 @@ import {
   parseAffordQuestionWithLlm,
 } from "./affordService.js";
 import {
+  parseCsvRows,
+  parseStatementDebits,
+  suggestColumnMapping,
+} from "./csvStatementService.js";
+import {
   computeCheckinSummary,
   createPushService,
   MAX_MONTHLY_BUDGET,
@@ -243,6 +248,26 @@ const receiptUpload = multer({
 });
 
 const receiptRateLimit = createRateLimiter({ maxRequests: 6, windowMs: 60_000 });
+
+// In-memory CSV upload ONLY — never written to disk!
+const statementUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 2 * 1024 * 1024, // 2 MB max CSV
+    files: 1,
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const mime = (file.mimetype || "").toLowerCase();
+    const ok = ext === ".csv" || mime === "text/csv" || mime === "application/vnd.ms-excel";
+    if (!ok) {
+      const err = new Error("Unsupported file type. Please upload a .csv bank statement.");
+      err.statusCode = 400;
+      return cb(err, false);
+    }
+    cb(null, true);
+  },
+});
 
 async function safeUnlink(filePath) {
   if (!filePath) return;
@@ -1305,6 +1330,87 @@ app.delete("/api/family", requireAuth, (req, res) => {
     res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
   }
 });
+
+// ---- Bank Statement CSV Import Routes (in-memory only, zero disk writes, zero AI calls) ----
+app.post(
+  "/api/expense/statement/preview",
+  requireAuth,
+  statementUpload.single("statement"),
+  (req, res) => {
+    try {
+      if (!req.file || !req.file.buffer?.length) {
+        return res.status(400).json({ error: "Please upload a .csv bank statement file." });
+      }
+      const csvText = req.file.buffer.toString("utf8");
+      const rows = parseCsvRows(csvText);
+      if (rows.length < 2) {
+        return res.status(400).json({
+          error: "This CSV needs a header row and at least one transaction row.",
+        });
+      }
+      const headers = rows[0];
+      const sampleRows = rows.slice(1, 6);
+      const suggestedMapping = suggestColumnMapping(headers);
+      res.json({
+        headers,
+        sampleRows,
+        totalDataRows: rows.length - 1,
+        suggestedMapping,
+      });
+    } catch (error) {
+      res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+    }
+  },
+);
+
+app.post(
+  "/api/expense/statement/parse",
+  requireAuth,
+  statementUpload.single("statement"),
+  (req, res) => {
+    try {
+      if (!req.file || !req.file.buffer?.length) {
+        return res.status(400).json({ error: "Please upload a .csv bank statement file." });
+      }
+      const dateCol = Number(req.body?.dateCol);
+      const descriptionCol = Number(req.body?.descriptionCol);
+      const debitCol = Number(req.body?.debitCol);
+
+      if (
+        !Number.isInteger(dateCol) ||
+        dateCol < 0 ||
+        !Number.isInteger(descriptionCol) ||
+        descriptionCol < 0 ||
+        !Number.isInteger(debitCol) ||
+        debitCol < 0
+      ) {
+        return res.status(400).json({
+          error: "Please select valid Date, Description, and Debit columns.",
+        });
+      }
+
+      const csvText = req.file.buffer.toString("utf8");
+      const rows = parseCsvRows(csvText);
+      const headers = rows[0] || [];
+      if (dateCol >= headers.length || descriptionCol >= headers.length || debitCol >= headers.length) {
+        return res.status(400).json({ error: "Selected column index is out of range." });
+      }
+
+      const existingExpenses = getUserExpenses(db, req.user.id);
+      const result = parseStatementDebits({
+        rows,
+        dateCol,
+        descriptionCol,
+        debitCol,
+        existingExpenses,
+      });
+
+      res.json(result);
+    } catch (error) {
+      res.status(error.statusCode || 500).json({ error: formatErrorMessage(error) });
+    }
+  },
+);
 
 // ---- "Can I afford this?" Routes (math strictly in code; NEVER saves an expense) ----
 function runAffordCheckForUser(userId, item, price) {

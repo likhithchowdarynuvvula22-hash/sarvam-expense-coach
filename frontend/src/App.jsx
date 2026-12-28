@@ -26,6 +26,7 @@ import GoalsView from "./components/GoalsView";
 import InsightsView from "./components/InsightsView";
 import ManualExpenseCard from "./components/ManualExpenseCard";
 import ReceiptReviewCard from "./components/ReceiptReviewCard";
+import StatementImportCard from "./components/StatementImportCard";
 import ThemeToggle from "./components/ThemeToggle";
 import TranscriptCoachCard from "./components/TranscriptCoachCard";
 import TransactionsList from "./components/TransactionsList";
@@ -123,6 +124,7 @@ export default function App() {
   const [receiptSaveError, setReceiptSaveError] = useState("");
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [savingManual, setSavingManual] = useState(false);
+  const [showStatementImport, setShowStatementImport] = useState(false);
 
   const fetchExpenses = useCallback(async () => {
     try {
@@ -563,6 +565,7 @@ export default function App() {
         });
       }
       setShowManualEntry(false);
+      setShowStatementImport(false);
       return { ok: true };
     } catch (err) {
       return { error: err.message || "Could not save expenses." };
@@ -1128,7 +1131,13 @@ export default function App() {
                     onTogglePrivate={setIsVoicePrivate}
                     onOpenManualEntry={() => {
                       setReceiptDraft(null);
+                      setShowStatementImport(false);
                       setShowManualEntry(true);
+                    }}
+                    onOpenStatementImport={() => {
+                      setReceiptDraft(null);
+                      setShowManualEntry(false);
+                      setShowStatementImport(true);
                     }}
                     onAudioReady={handleAudioReady}
                     onReceiptReady={handleReceiptReady}
@@ -1142,6 +1151,15 @@ export default function App() {
                     isSaving={savingManual}
                     onSaveBatch={handleSaveManualBatch}
                     onCancel={() => setShowManualEntry(false)}
+                  />
+                )}
+
+                {/* Bank Statement CSV Import (in-memory only, zero AI calls) */}
+                {showStatementImport && (
+                  <StatementImportCard
+                    isSaving={savingManual}
+                    onSaveBatch={handleSaveManualBatch}
+                    onCancel={() => setShowStatementImport(false)}
                   />
                 )}
 
